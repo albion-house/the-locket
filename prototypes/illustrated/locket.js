@@ -15,6 +15,8 @@
   const MOON_CLEAR = 24;          // css px kept between the locket and the crescent
   const SHADE = { front: 0.22, inner: 0.16 };   // most darkening on each face
   const PORTRAIT = '../../assets/portrait.jpg';   // staged privately by the review Site
+  const PRIVATE_COVER = '../../assets/cover-front.webp';   // optional, staged privately the same way
+  const COVER_WAIT = 600;         // ms to wait for the private cover before showing the committed one
 
   const $ = (id) => document.getElementById(id);
   const stage = $('stage'), cover = $('cover'), leafLeft = $('leafLeft'), leafRight = $('leafRight'), photo = $('photo');
@@ -211,8 +213,23 @@
   window.addEventListener('resize', relayout);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', relayout);
 
-  const imgs = [...stage.querySelectorAll('img')];
-  Promise.all(imgs.map((im) => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()))).then(() => {
+  // An optional private cover, staged beside the photograph, replaces the
+  // committed front face. The choice is made before the locket is first
+  // shown, so one cover never flashes before the other.
+  function chooseCover() {
+    return new Promise((resolve) => {
+      const im = new Image();
+      let done = false;
+      const end = (ok) => { if (done) return; done = true; if (ok) front.src = PRIVATE_COVER; resolve(ok); };
+      im.onload = () => end(true);
+      im.onerror = () => end(false);
+      setTimeout(() => end(false), COVER_WAIT);
+      im.src = PRIVATE_COVER;
+    });
+  }
+  const decodeAll = () => Promise.all([...stage.querySelectorAll('img')]
+    .map((im) => (im.decode ? im.decode().catch(() => {}) : Promise.resolve())));
+  chooseCover().then(decodeAll).then(() => {
     relayout();
     settle();
     stage.classList.add('ready');

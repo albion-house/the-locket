@@ -20,7 +20,10 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join, dirname, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// Same site layout as check-page.mjs: SITE_ROOT holds prototypes/illustrated/.
+const root = process.env.SITE_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const PAGE = '/prototypes/illustrated/';
+const coverExpect = process.env.COVER_EXPECT || 'committed';
 const out = process.argv[2] || join(process.env.HOME, '.local/state/the-locket/illustrated-review/webkit');
 await mkdir(out, { recursive: true });
 const MINI = process.env.MINIBROWSER || '/usr/lib/webkitgtk-6.0/MiniBrowser';
@@ -58,8 +61,12 @@ try {
   const run = (script, args = []) => wd('POST', `/session/${sid}/execute/sync`, { script, args });
   const runAsync = (script, args = []) => wd('POST', `/session/${sid}/execute/async`, { script, args });
   await wd('POST', `/session/${sid}/window/rect`, { width: 390, height: 844 }).catch(() => {});
-  await wd('POST', `/session/${sid}/url`, { url: `${origin}/index.html` });
+  await wd('POST', `/session/${sid}/url`, { url: `${origin}${PAGE}index.html` });
   await runAsync(`const done = arguments[0]; (function w() { document.getElementById('stage').classList.contains('ready') ? done() : setTimeout(w, 50); })();`);
+  const shown = await run(`return document.getElementById('front').currentSrc`);
+  const want = coverExpect === 'private' ? `${origin}/assets/cover-front.webp` : `${origin}${PAGE}assets/cover-front.webp`;
+  log(`cover expected ${coverExpect}: shows ${shown.replace(origin, '')}`);
+  if (shown !== want) fail(`webkit: wrong cover ${shown}`);
   const size = await run('return [innerWidth, innerHeight, devicePixelRatio]');
   log(`viewport ${size.join(' x ')}`);
 

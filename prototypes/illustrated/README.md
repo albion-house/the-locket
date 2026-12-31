@@ -14,6 +14,12 @@ The right leaf's window shows `../../assets/portrait.jpg`, a path relative to th
 
 Supply the photograph as a JPEG cropped to a square (1:1), at least 1000x1000 px, with the subject centered and a little room on every side. The window is a heart about as wide as it is tall (aspect 1.03), and the image fills it with `object-fit: cover`. The page clips it to the window's own outline, which is traced from the art, and shows it unfiltered and unrecolored. The top corners and the bottom point of the square fall outside the heart.
 
+## A private cover
+
+The page can show a different front cover without a change to the repository. Before the locket first appears, it tries `../../assets/cover-front.webp`, which resolves to `assets/cover-front.webp` at the Site root. If that file loads within 600 ms, the cover uses it; otherwise the page keeps the committed `assets/cover-front.webp` in this folder. The choice is made before the locket is revealed, so there is no flash and no layout shift, and a missing file costs one 404. The root `.gitignore` excludes that path, so a staged cover is never committed.
+
+A private cover must fit the committed canvas: 775x720 px, the heart the same height, and its hinge axis at x=25. The layout in `assets/layout.js` is measured from the committed cover and is not recomputed. Make the file with `tools/prepare-assets.sh --cover-only SOURCE.png OUT.webp`. It normalizes the new closed-locket image, places it on the committed canvas with the hinge axes aligned, prints both hearts' boxes and axes, and refuses to write when an edge differs by more than 2 px.
+
 ## Art and the asset pipeline
 
 - `assets/source/` holds the three generated originals, untouched, exactly as delivered. `PROVENANCE.md` says where each came from.

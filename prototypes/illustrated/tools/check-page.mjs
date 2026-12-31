@@ -14,7 +14,15 @@ import { join, dirname, extname, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// Serve a site root with this folder at prototypes/illustrated/, the way the
+// review Site holds it, so ../../assets/ (the private photograph and the
+// optional private cover) resolves there. SITE_ROOT defaults to the
+// repository, where neither private file exists.
+const here = join(dirname(fileURLToPath(import.meta.url)), '..');
+const root = process.env.SITE_ROOT || join(here, '..', '..');
+const PAGE = '/prototypes/illustrated/';
+const PRIVATE = ['/assets/portrait.jpg', '/assets/cover-front.webp'];
+const coverExpect = process.env.COVER_EXPECT || 'committed';   // committed or private
 const out = process.argv[2] || join(process.env.HOME, '.local/state/the-locket/illustrated-review');
 await mkdir(out, { recursive: true });
 const pwPath = process.env.PLAYWRIGHT_CORE || 'playwright-core';
@@ -25,9 +33,9 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const served = [];
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^\/+/, '');
-  served.push(path || 'index.html');
+  served.push(path);
   try {
-    const body = await readFile(join(root, path || 'index.html'));
+    const body = await readFile(join(root, path));
     res.writeHead(200, { 'content-type': types[extname(path || '.html')] || 'application/octet-stream' });
     res.end(body);
   } catch { res.writeHead(404); res.end(); }
@@ -41,23 +49,39 @@ const browser = engine === 'chromium'
   : await pw[engine].launch();
 console.log(`engine ${engine} ${browser.version()}`);
 const failures = [];
+const coversSeen = new Set();
 const report = [];
 const log = (s) => { report.push(s); console.log(s); };
 const fail = (s) => { failures.push(s); log(`FAIL ${s}`); };
 
 async function open(viewport, opts = {}) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: !!opts.touch, isMobile: !!opts.touch, reducedMotion: opts.reduced ? 'reduce' : 'no-preference' });
+  // Record which cover the first visible frame shows.
+  await ctx.addInitScript(() => {
+    window.__firstFrameCover = null;
+    const loop = () => {
+      const st = document.getElementById('stage'), fr = document.getElementById('front');
+      if (st && fr && st.classList.contains('ready') && getComputedStyle(st).visibility === 'visible') window.__firstFrameCover = fr.currentSrc || fr.src;
+      else requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
   const page = await ctx.newPage();
   const errors = [], requests = [];
   page.on('console', (m) => {
     if (m.type() !== 'error' && m.type() !== 'warning') return;
-    if (/404/.test(m.text()) && /portrait\.jpg/.test(m.location().url || '')) return;   // the expected fallback
+    if (/404/.test(m.text()) && PRIVATE.some((u) => (m.location().url || '').endsWith(u))) return;   // the expected fallbacks
     errors.push(`${m.type()}: ${m.text()} ${m.location().url || ''}`);
   });
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('request', (r) => requests.push(r.url()));
-  await page.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
+  await page.goto(`${origin}${PAGE}index.html`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.getElementById('stage').classList.contains('ready'));
+  await page.waitForFunction(() => window.__firstFrameCover !== null);
+  const cov = await page.evaluate(() => ({ first: window.__firstFrameCover, now: document.getElementById('front').currentSrc }));
+  const want = coverExpect === 'private' ? origin + '/assets/cover-front.webp' : origin + PAGE + 'assets/cover-front.webp';
+  if (cov.first !== want || cov.now !== want) fail(`cover: first frame ${cov.first}, now ${cov.now}, want ${want}`);
+  coversSeen.add(`${cov.first === want ? 'ok' : 'WRONG'} ${cov.first.replace(origin, '')}`);
   return { ctx, page, errors, requests };
 }
 
@@ -142,7 +166,7 @@ for (const [name, vp, touch] of sizes) {
   });
   if (!capInSafe) fail(`${name}: caption image outside the viewport or not drawn`);
   if (errors.length) fail(`${name}: console ${errors.join(' | ')}`);
-  const outside = requests.filter((u) => !u.startsWith(origin + '/') );
+  const outside = requests.filter((u) => !u.startsWith(origin + PAGE) && !PRIVATE.some((x) => u === origin + x));
   const portraitReqs = requests.filter((u) => u.endsWith('/assets/portrait.jpg'));
   log(`${name}: ${requests.length} requests, portrait.jpg tried ${portraitReqs.length}x`);
   if (outside.length) fail(`${name}: requests outside the folder ${outside.join(', ')}`);
@@ -321,7 +345,7 @@ async function checkRest(page, label, want) {
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
   const page = await ctx.newPage();
-  await page.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
+  await page.goto(`${origin}${PAGE}index.html`, { waitUntil: 'networkidle' });
   await page.evaluate(() => window.__locket.set(1));
   await page.locator('#caption').screenshot({ path: join(out, 'caption-3x-browser.png') });
   await ctx.close();
@@ -363,7 +387,8 @@ async function checkRest(page, label, want) {
 
 await browser.close();
 server.close();
-const outsideServed = served.filter((p) => p.startsWith('..'));
+const outsideServed = served.filter((p) => !p.startsWith(PAGE.slice(1)) && !PRIVATE.some((x) => p === x.slice(1)));
+log(`cover expected: ${coverExpect}; first visible frame showed: ${[...coversSeen].join(' | ')}`);
 log(`served ${new Set(served).size} distinct files: ${[...new Set(served)].sort().join(', ')}`);
 if (outsideServed.length) fail('request outside folder');
 await writeFile(join(out, 'report.txt'), report.join('\n') + '\n' + (failures.length ? `\n${failures.length} FAILURES\n` : '\nALL CHECKS PASSED\n'));

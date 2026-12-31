@@ -2,6 +2,13 @@
 # Turn the three source images into the web assets the page uses.
 #
 #   tools/prepare-assets.sh [SOURCE_DIR] [OUT_DIR]
+#   tools/prepare-assets.sh --cover-only SRC.png OUT.webp
+#
+# --cover-only makes a drop-in replacement for assets/cover-front.webp from
+# another closed-locket image: same silhouette cut, same height, and placed on
+# the committed cover's canvas with its hinge axis on the committed axis, so
+# layout.js holds for it unchanged. It prints both images' trimmed box and
+# hinge axis and fails if the outlines differ by more than COVER_TOLERANCE px.
 #
 # OUT_DIR defaults to assets/; give another folder to try new art without
 # touching the committed assets.
@@ -22,6 +29,12 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cover_only=""
+if [[ "${1:-}" == "--cover-only" ]]; then
+  [[ $# -ge 3 ]] || { echo "usage: $0 --cover-only SRC.png OUT.webp" >&2; exit 2; }
+  cover_only=1; cover_src="$2"; cover_out="$3"
+  set -- "$here/assets/source" "$here/assets"
+fi
 src="${1:-$here/assets/source}"
 out="${2:-$here/assets}"
 mkdir -p "$out"
@@ -34,11 +47,17 @@ ICON_CY=41          # icon center from the window's top, % of its height
 H=720               # leaf height in pixels: about 2x the largest leaf on screen
 KEY_FUZZ=14%        # magenta key tolerance
 WIN_FUZZS="16 12 9 6 20 26"   # flood tolerances to try for the window, in order
+COVER_TOLERANCE=2   # px a drop-in cover's box may differ from the committed one
 
-for f in sky.png locket-closed.png locket-open.png; do
-  [[ -f "$src/$f" ]] || { echo "missing $src/$f" >&2; exit 1; }
-done
 dims() { magick identify -format '%w %h\n' "$1"; }
+# The closed cover's hinge axis: the first column where the heart body (not
+# the thin hinge knuckle in front of it) is at least 30% of the height.
+hinge_axis() { # image
+  local w; read -r w _ < <(dims "$1")
+  magick "$1" -alpha extract -scale "${w}x1!" -depth 8 txt:- |
+    awk -F'[,: ()]+' '!f && NR > 1 && $3 / 255 > 0.3 { print $1; f = 1 }'
+}
+webp() { magick "$1" -strip -quality 86 -define webp:alpha-quality=100 -define webp:method=6 "$2"; }
 
 # 1. A hard, clean silhouette: key magenta if there is no alpha, cut any
 #    semi-transparent glow at 50%, then pull the edge in by ERODE px to drop
@@ -56,6 +75,33 @@ silhouette() { # in out erode
     -morphology Erode "Disk:$3" -blur 0x0.6 "$work/a.png"
   magick "$work/k.png" "$work/a.png" -alpha off -compose CopyOpacity -composite "$2"
 }
+if [[ -n "$cover_only" ]]; then
+  ref="$here/assets/cover-front.webp"
+  silhouette "$cover_src" "$work/c.png" 2
+  magick "$work/c.png" -trim +repage -filter Lanczos -resize "x$H" "$work/c-n.png"
+  read -r rw rh < <(dims "$ref"); read -r nw nh < <(dims "$work/c-n.png")
+  rbox="$(magick "$ref" -alpha extract -threshold 50% -format '%@' info:)"
+  ra="$(hinge_axis "$ref")"; na="$(hinge_axis "$work/c-n.png")"
+  echo "  committed cover: canvas ${rw}x${rh}, heart box $rbox, hinge axis x=$ra" >&2
+  # Put the new heart on the committed canvas with its axis on the committed axis.
+  dx=$((ra - na))
+  magick -size "${rw}x${rh}" xc:none "$work/c-n.png" -geometry "+${dx}+0" -compose Over -composite "$work/c-d.png"
+  nbox="$(magick "$work/c-d.png" -alpha extract -threshold 50% -format '%@' info:)"
+  echo "  new cover:       height-normalized ${nw}x${nh}, placed at dx=$dx, heart box $nbox, hinge axis x=$(hinge_axis "$work/c-d.png")" >&2
+  read -r a b c d < <(echo "$rbox" | tr 'x+' '  '); read -r e f g h < <(echo "$nbox" | tr 'x+' '  ')
+  worst=$(awk -v a="$a" -v b="$b" -v c="$c" -v d="$d" -v e="$e" -v f="$f" -v g="$g" -v h="$h" 'function abs(v) { return v < 0 ? -v : v }
+    BEGIN { m = abs(c - g); m = abs(d - h) > m ? abs(d - h) : m; m = abs(c + a - g - e) > m ? abs(c + a - g - e) : m; m = abs(d + b - h - f) > m ? abs(d + b - h - f) : m; print m }')
+  echo "  largest edge difference: $worst px (tolerance $COVER_TOLERANCE)" >&2
+  if (( worst > COVER_TOLERANCE )); then echo "the new cover's outline does not match the committed one; not written" >&2; exit 1; fi
+  mkdir -p "$(dirname "$cover_out")"
+  webp "$work/c-d.png" "$cover_out"
+  echo "  wrote $cover_out" >&2
+  exit 0
+fi
+
+for f in sky.png locket-closed.png locket-open.png; do
+  [[ -f "$src/$f" ]] || { echo "missing $src/$f" >&2; exit 1; }
+done
 silhouette "$src/locket-closed.png" "$work/closed.png" 2
 silhouette "$src/locket-open.png" "$work/open.png" 1
 
@@ -128,13 +174,9 @@ wl=$wm; wr=$wm
 read -r wc _ < <(dims "$work/closed-n.png")
 echo "  height $H: left $wl, right $wr, closed $wc" >&2
 
-# The closed cover's hinge axis: the first column where the heart body (not
-# the thin hinge knuckle in front of it) is at least 30% of the height.
-axis="$(magick "$work/closed-n.png" -alpha extract -scale "${wc}x1!" -depth 8 txt:- |
-  awk -F'[,: ()]+' '!f && NR > 1 && $3 / 255 > 0.3 { print $1; f = 1 }')"
+axis="$(hinge_axis "$work/closed-n.png")"
 echo "  closed hinge axis at x=$axis" >&2
 
-webp() { magick "$1" -strip -quality 86 -define webp:alpha-quality=100 -define webp:method=6 "$2"; }
 webp "$work/closed-n.png" "$out/cover-front.webp"
 webp "$work/left-n.png" "$out/leaf-left.webp"
 webp "$work/right-n.png" "$out/leaf-right.webp"
