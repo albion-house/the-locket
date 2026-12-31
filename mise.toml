@@ -1,3 +1,16 @@
+[tasks.build]
+description = "Build the static review site (private portrait is opt-in)"
+run = "node scripts/build.mjs"
+
 [tasks.check]
-description = "Check the repository for whitespace errors"
-run = "git diff --check"
+description = "Check static source and build variants"
+run = ["git diff --check", "node --check review.js", "node --test scripts/build.test.mjs"]
+
+[tasks.serve]
+description = "Serve a freshly built review site on localhost:8080"
+depends = ["build"]
+run = "python3 -m http.server 8080 --bind 127.0.0.1 --directory dist"
+
+[tasks.check-browser]
+description = "Check review interactions with an installed Chrome or Chromium executable"
+run = "node scripts/browser-smoke.mjs"
