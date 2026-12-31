@@ -28,6 +28,9 @@ mkdir -p "$out"
 work="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/locket-prepare.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
+ICON_SIDE=80        # icon square, % of the window's smaller side
+ICON_CX=50          # icon center from the window's outer edge, % of its width
+ICON_CY=41          # icon center from the window's top, % of its height
 H=720               # leaf height in pixels: about 2x the largest leaf on screen
 KEY_FUZZ=14%        # magenta key tolerance
 WIN_FUZZS="16 12 9 6 20 26"   # flood tolerances to try for the window, in order
@@ -189,12 +192,21 @@ awk -v H="$H" -v wl="$wl" -v wr="$wr" -v wc="$wc" -v ax="$axis" \
   printf "};\n"
 }' > "$out/layout.js"
 
-# 5. App icon: the cat's face, on the cream paper of the left window, which
-#    mirrors the right window about the hinge.
-side=$((ww * 70 / 100))
-cx=$((wl - wx - ww / 2)); cy=$((wy + wh * 44 / 100))
-magick "$work/left-n.png" -crop "${side}x${side}+$((cx - side / 2))+$((cy - side / 2))" +repage \
-  -background '#f6ead2' -alpha remove -alpha off "$work/icon.png"
+# 5. App icon: the cat's face on its own backing, square. The left window
+#    mirrors the right one about the hinge, so its outline is the right
+#    window's mask flopped. Everything outside that outline (the rim) is
+#    replaced by the backing color, sampled inside the window's hinge-side
+#    lobe, so a crop wide enough for both ears and the whiskers stays clean.
+magick "$work/win.png" -flop -morphology Erode Disk:9 "$work/winL.png"
+bx=$((wl - wx - ww * 18 / 100)); by=$((wy + wh * 14 / 100))
+backing="$(magick "$work/left-n.png" -crop "12x12+$((bx - 6))+$((by - 6))" +repage -background white -alpha remove \
+  -scale 1x1! -format '#%[hex:p{0,0}]' info:)"
+echo "  icon backing $backing" >&2
+side=$(( (ww < wh ? ww : wh) * ICON_SIDE / 100 ))
+cx=$((wl - wx - ww * ICON_CX / 100)); cy=$((wy + wh * ICON_CY / 100))
+magick -size "${wl}x${H}" "xc:$backing" \( "$work/left-n.png" "$work/winL.png" -alpha off -compose CopyOpacity -composite \) \
+  -compose Over -composite -crop "${side}x${side}+$((cx - side / 2))+$((cy - side / 2))" +repage \
+  -background "$backing" -extent "${side}x${side}" "$work/icon.png"
 for s in 512 192; do
   magick "$work/icon.png" -filter Lanczos -resize "${s}x${s}" -strip "$out/icon-$s.png"
 done

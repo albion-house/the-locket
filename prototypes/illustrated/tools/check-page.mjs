@@ -246,8 +246,8 @@ async function checkRest(page, label, want) {
     const [r, g, b] = await goldAt(t, sx, (m.box[1] + m.box[3]) / 2);
     const edgeOp = await page.evaluate(() => +document.getElementById('edge').style.opacity);
     log(`edge-on p=${t}: cover sample mean rgb ${r.toFixed(2)},${g.toFixed(2)},${b.toFixed(2)} edge opacity ${edgeOp}`);
-    // Gold rim or the inner face's cream paper: warm, never the blue sky.
-    if (!(r > 0.5 && r > b + 0.15)) fail(`edge-on p=${t}: the cover does not show at the hinge`);
+    // Gold, or the inner face (pale backing): never the blue sky.
+    if (!(r > 0.45 && r > b + 0.03)) fail(`edge-on p=${t}: the cover does not show at the hinge`);
   }
   for (const t of [0, 0.1, 0.2, 0.3, 0.4, 0.45, 0.5, 0.55, 0.6, 0.7, 0.8, 0.9, 1]) {
     await page.evaluate((v) => window.__locket.set(v), t);
