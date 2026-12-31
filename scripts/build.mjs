@@ -1,6 +1,7 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildHomeScreenIcons } from './home-screen-icons.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const modes = ['illustrated', 'geometry'];
@@ -32,7 +33,7 @@ export function buildSite({
   mkdirSync(join(outDir, 'assets'), { recursive: true });
   for (const file of ['index.html', 'review.css', 'review.js', 'manifest.webmanifest'])
     cpSync(join(sourceRoot, file), join(outDir, file));
-  cpSync(join(sourceRoot, 'assets', 'icon.png'), join(outDir, 'assets', 'icon.png'));
+  buildHomeScreenIcons(iconPath || join(sourceRoot, 'assets', 'icon.png'), outDir);
   for (const key of modes) {
     if (!availability[key]) continue;
     cpSync(join(sourceRoot, 'prototypes', key), join(outDir, 'prototypes', key), {
@@ -43,7 +44,6 @@ export function buildSite({
   writeFileSync(join(outDir, 'availability.json'),
     JSON.stringify({ available: availability, final: finalMode || null }) + '\n');
   if (portraitPath) copyImage(portraitPath, join(outDir, 'assets', 'portrait.jpg'), 'jpg');
-  if (iconPath) copyImage(iconPath, join(outDir, 'assets', 'icon.png'), 'png');
   return { available: availability, final: finalMode || null };
 }
 

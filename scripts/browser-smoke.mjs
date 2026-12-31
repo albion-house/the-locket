@@ -35,7 +35,7 @@ try {
     const path = resolve(dist, '.' + new URL(req.url, 'http://localhost').pathname);
     const file = path === dist ? join(path, 'index.html') : path;
     if (!file.startsWith(dist + sep) || !existsSync(file)) { res.writeHead(404).end(); return; }
-    const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.json':'application/json', '.png':'image/png'};
+    const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.json':'application/json', '.webmanifest':'application/manifest+json', '.png':'image/png'};
     try { res.writeHead(200, {'content-type': types[extname(file)] || 'application/octet-stream', 'cache-control':'no-store'}).end(readFileSync(file)); }
     catch { res.writeHead(404).end(); }
   });
@@ -102,6 +102,29 @@ try {
   assert.equal(await evaluate("document.querySelector('[data-study=illustrated]').disabled"), true);
   assert.equal(await evaluate("document.querySelector('[data-study=illustrated] small').textContent"), 'Not ready yet');
   assert.equal(await evaluate("document.querySelector('#settings').getBoundingClientRect().width"), 44);
+  const icon = await evaluate(`(async () => {
+    const link = document.querySelector('link[rel="apple-touch-icon"][sizes="180x180"]');
+    const response = await fetch(link.href);
+    const image = new Image();
+    await new Promise((resolve, reject) => {image.onload = resolve; image.onerror = reject; image.src = link.href;});
+    const root = await fetch('./apple-touch-icon.png');
+    const manifestResponse = await fetch(document.querySelector('link[rel="manifest"]').href);
+    const manifest = await manifestResponse.json();
+    return {path:new URL(link.href).pathname, ok:response.ok, type:response.headers.get('content-type'),
+      root:root.ok && root.headers.get('content-type') === 'image/png',
+      size:[image.naturalWidth,image.naturalHeight],
+      version:new URL(link.href).searchParams.get('v'),
+      manifestType:manifestResponse.headers.get('content-type'),
+      icons:manifest.icons.map(icon=>icon.sizes)}
+    })()`);
+  assert.equal(icon.path, '/apple-touch-icon.png');
+  assert.equal(icon.ok, true);
+  assert.equal(icon.type, 'image/png');
+  assert.equal(icon.root, true);
+  assert.deepEqual(icon.size, [180, 180]);
+  assert.match(icon.version, /^[a-f0-9]{12}$/);
+  assert.equal(icon.manifestType, 'application/manifest+json');
+  assert.deepEqual(icon.icons, ['192x192','512x512']);
   await press('#settings');
   assert.equal(await evaluate("document.querySelector('#study-menu').hidden"),false);
   assert.equal(await evaluate("document.activeElement.dataset.study"),'geometry');
@@ -127,7 +150,7 @@ try {
   await navigate('?prototype=geometry');
   assert.equal(await evaluate("document.querySelector('#study').getAttribute('src')"), './prototypes/illustrated/index.html');
   assert.equal(await evaluate("document.querySelector('#review-controls').hidden"), true);
-  console.log('Browser smoke passed: 390×844, landscape, missing study, gear, keyboard, persistence, final mode.');
+  console.log('Browser smoke passed: 390×844, landscape, missing study, gear, keyboard, persistence, final mode, Home Screen PNG/manifest routes.');
 } finally {
   ws?.close();
   if (browser && browser.exitCode === null) {

@@ -4,6 +4,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSite } from './build.mjs';
+import { pngInfo, iconSpecs } from './home-screen-icons.mjs';
+import { execFileSync } from 'node:child_process';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const privateDir = join(root, '.private');
@@ -79,5 +81,55 @@ test('manifest and home-screen icon exist, with matching title and local path', 
   assert.equal(manifest.name, 'The Locket');
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.orientation, 'portrait');
-  assert.ok(existsSync(join(opts.sourceRoot, 'dist', manifest.icons[0].src)));
+  const dist = join(opts.sourceRoot, 'dist');
+  assert.deepEqual(manifest.icons.map(icon => icon.sizes), ['192x192', '512x512']);
+  const html = readFileSync(join(dist, 'index.html'), 'utf8');
+  for (const {path, size} of iconSpecs) {
+    assert.deepEqual(pngInfo(readFileSync(join(dist, path))),
+      {width:size, height:size, depth:8, colorType:2});
+    if (path.startsWith('apple-touch-icon'))
+      assert.ok(html.includes('href="./' + path + '?v=') && html.includes('sizes="' + size + 'x' + size + '"'));
+  }
+  assert.ok(html.includes('href="./manifest.webmanifest?v='));
+  assert.ok(html.includes('href="./favicon-32.png?v='));
+  for (const icon of manifest.icons) {
+    const url = new URL(icon.src, 'https://example.test/');
+    assert.equal(icon.type, 'image/png');
+    assert.equal(icon.purpose, 'any');
+    assert.match(url.searchParams.get('v'), /^[a-f0-9]{12}$/);
+    assert.ok(existsSync(join(dist, url.pathname.slice(1))));
+    const size = Number(icon.sizes.split('x')[0]);
+    assert.deepEqual(pngInfo(readFileSync(join(dist, url.pathname.slice(1)))),
+      {width:size, height:size, depth:8, colorType:2});
+  }
+});
+
+test('all icon routes use the selected image; a stable build keeps its URL and changing art busts the cache', t => {
+  const opts = fixture(t);
+  const dist = join(opts.sourceRoot, 'dist');
+  const chosen = join(opts.sourceRoot, 'selected-fixture.png');
+  const version = () => new URL(JSON.parse(readFileSync(join(dist, 'manifest.webmanifest'))).icons[0].src,
+    'https://example.test/').searchParams.get('v');
+
+  buildSite(opts);
+  const fallbackVersion = version();
+  // Original synthetic fixture; no private or real art is used in this test.
+  execFileSync('magick', ['-size','256x256','xc:#b52a17',chosen]);
+  buildSite({...opts, iconPath:chosen});
+  const chosenVersion = version();
+  assert.notEqual(chosenVersion, fallbackVersion);
+  const html = readFileSync(join(dist, 'index.html'), 'utf8');
+  assert.ok(html.includes('apple-touch-icon.png?v=' + chosenVersion));
+  assert.ok(html.includes('manifest.webmanifest?v=' + chosenVersion));
+
+  for (const {path,size} of iconSpecs) {
+    const pixel = execFileSync('magick', [join(dist,path), '-format',
+      '%[hex:p{' + Math.floor(size/2) + ',' + Math.floor(size/2) + '}]', 'info:'], {encoding:'utf8'});
+    assert.equal(pixel.toLowerCase().slice(0,6), 'b52a17');
+  }
+  buildSite({...opts, iconPath:chosen});
+  assert.equal(version(), chosenVersion);
+  execFileSync('magick', ['-size','256x256','xc:#286ba7',chosen]);
+  buildSite({...opts, iconPath:chosen});
+  assert.notEqual(version(), chosenVersion);
 });
