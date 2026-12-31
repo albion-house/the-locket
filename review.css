@@ -1,0 +1,74 @@
+:root {
+  color-scheme: dark;
+  --night: #142759;
+  --gold: #f5d797;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; width: 100%; height: 100%; overflow: hidden;
+  background: var(--night);
+}
+body {
+  display: grid;
+  place-items: center;
+  font-family: ui-rounded, "Avenir Next", system-ui, sans-serif;
+}
+[hidden] { display: none !important; }
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-width: 560px;
+  overflow: hidden;
+  background: #19346e;
+  isolation: isolate;
+}
+@media (orientation: landscape) {
+  .stage { max-width: min(560px, 70vh); max-width: min(560px, 70dvh); }
+}
+#study { display: block; width: 100%; height: 100%; border: 0; background: #19346e; }
+.status {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  padding: 24px; margin: 0; text-align: center; color: var(--gold);
+  font-size: 1rem;
+}
+.review-controls {
+  position: absolute; z-index: 2;
+  top: max(6px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+}
+.settings {
+  display: grid; place-items: center; width: 44px; height: 44px;
+  border: 0; background: transparent; border-radius: 50%;
+  color: rgba(255, 230, 180, .88); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.settings svg {
+  padding: 2px; border-radius: 50%; background: rgba(13, 25, 66, .36);
+  box-sizing: content-box;
+}
+.settings:hover, .settings[aria-expanded="true"] { background: rgba(13, 25, 66, .35); }
+button:focus-visible { outline: 2px solid #ffda93; outline-offset: 2px; }
+.study-menu {
+  position: absolute; top: 50px; right: 0;
+  width: min(250px, calc(100vw - 28px));
+  color: #fff2d6; background: #152957;
+  border: 1px solid #7984a0; border-radius: 16px; padding: 12px;
+  box-shadow: 0 6px 20px #070f34aa;
+}
+.study-menu h1 { margin: 0 0 5px; font-size: 1rem; font-weight: 650; }
+.menu-note { color: #e1d3b8; font-size: .82rem; margin: 0 0 9px; }
+.choice {
+  display: grid; grid-template-columns: 1fr;
+  text-align: left; gap: 2px; color: #fff2d6; background: transparent;
+  padding: 9px 12px; min-height: 52px; width: 100%;
+  border: 1px solid transparent; border-radius: 9px;
+  margin-top: 3px; cursor: pointer; font: inherit;
+}
+.choice small { color: #e1d3b8; font-size: .76rem; }
+.choice[aria-pressed="true"] { background: #253d73; border-color: #d9b975; }
+.choice:disabled { opacity: .58; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

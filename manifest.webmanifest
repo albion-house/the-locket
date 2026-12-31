@@ -1,0 +1,14 @@
+{
+  "name": "The Locket",
+  "short_name": "The Locket",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#142759",
+  "theme_color": "#142759",
+  "icons": [
+    { "src": "./assets/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
