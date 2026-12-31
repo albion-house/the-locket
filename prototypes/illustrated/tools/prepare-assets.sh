@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# Turn the three source images into the web assets the page uses.
+#
+#   tools/prepare-assets.sh [SOURCE_DIR]
+#
+# SOURCE_DIR defaults to assets/source and must hold sky.png (portrait),
+# locket-closed.png (square) and locket-open.png (landscape, both leaves, the
+# central hinge at the exact horizontal center). The lockets may have alpha or
+# a flat magenta (#FF00FF) background. Needs only ImageMagick 7 (`magick`).
+# Writes into assets/:
+#   sky.webp            still background
+#   cover-front.webp    closed face, trimmed, normalized to the leaf height
+#   leaf-left.webp      left inner leaf (the cat), same height
+#   leaf-right.webp     right inner leaf (the photograph window), same height
+#   window-mask.png     the right window's own outline, alpha = visible
+#   layout.js           widths, hinge axis and window box in units of the leaf
+#                       height; the crescent's box as fractions of the sky
+#   icon-512.png, icon-192.png, apple-touch-icon.png   the cat's face, square
+# The sources are never modified. Re-running is safe.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+src="${1:-$here/assets/source}"
+out="$here/assets"
+work="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/locket-prepare.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+H=720               # leaf height in pixels: about 2x the largest leaf on screen
+KEY_FUZZ=14%        # magenta key tolerance
+WIN_FUZZ=16%        # tolerance when flood-filling the cream window
+
+for f in sky.png locket-closed.png locket-open.png; do
+  [[ -f "$src/$f" ]] || { echo "missing $src/$f" >&2; exit 1; }
+done
+dims() { magick identify -format '%w %h\n' "$1"; }
+
+# 1. A hard, clean silhouette: key magenta if there is no alpha, cut any
+#    semi-transparent glow at 50%, then pull the edge in by ERODE px to drop
+#    fringe speckles, and soften it by under a pixel.
+silhouette() { # in out erode
+  local opaque
+  opaque="$(magick "$1" -format '%[opaque]' info:)"
+  if [[ "${opaque,,}" == "true" ]]; then
+    echo "  $(basename "$1"): no alpha, keying magenta" >&2
+    magick "$1" -alpha set -fuzz "$KEY_FUZZ" -transparent '#FF00FF' "$work/k.png"
+  else
+    magick "$1" "$work/k.png"
+  fi
+  magick "$work/k.png" -alpha extract -threshold 50% \
+    -morphology Erode "Disk:$3" -blur 0x0.6 "$work/a.png"
+  magick "$work/k.png" "$work/a.png" -alpha off -compose CopyOpacity -composite "$2"
+}
+silhouette "$src/locket-closed.png" "$work/closed.png" 2
+silhouette "$src/locket-open.png" "$work/open.png" 1
+
+# 2. Slice the open locket at the central hinge. Each slice keeps its half of
+#    the barrel, so open they meet with no gap and no doubled hinge, and the
+#    cover turns about the barrel's center.
+read -r ow oh < <(dims "$work/open.png")
+half=$((ow / 2))
+magick "$work/open.png" -crop "${half}x${oh}+0+0" +repage "$work/left0.png"
+magick "$work/open.png" -crop "$((ow - half))x${oh}+${half}+0" +repage "$work/right.png"
+
+# The left leaf's outer edge may carry a stray hinge. Find it as the run of
+# rows whose leftmost opaque pixel sits at the band's extreme, fit the
+# heart's own edge (a parabola, x = a + b*y + c*y^2) to the rows just above
+# and below, and erase everything left of that curve in those rows.
+band=$((ow * 8 / 100))
+magick "$work/left0.png" -alpha extract "$work/la.png"
+poly="$(magick "$work/la.png" -crop "${band}x${oh}+0+0" +repage -depth 8 txt:- | awk -F'[,: ()]+' '
+  NR > 1 && $3 > 128 { if (!($2 in L) || $1 < L[$2]) L[$2] = $1 }
+  END {
+    min = 1e9; for (y in L) if (L[y] < min) min = L[y]
+    y0 = 1e9; y1 = -1
+    for (y in L) if (L[y] <= min + 3) { if (y + 0 < y0) y0 = y + 0; if (y + 0 > y1) y1 = y + 0 }
+    if (y1 < 0 || y1 - y0 > 400) exit
+    # The knuckle has rounded ends; widen until the edge is smooth again.
+    m = int((y1 - y0) * 0.25) + 8; y0 -= m; y1 += m
+    yc = (y0 + y1) / 2
+    for (y = y0 - 70; y <= y1 + 70; y++) {
+      if ((y >= y0 && y <= y1) || !(y in L)) continue
+      t = y - yc; x = L[y]; n++
+      s1 += t; s2 += t*t; s3 += t*t*t; s4 += t*t*t*t; sx += x; stx += t*x; st2x += t*t*x
+    }
+    if (n < 20) exit
+    # Normal equations for [a b c], solved by Cramer.
+    d  = n*(s2*s4 - s3*s3) - s1*(s1*s4 - s3*s2) + s2*(s1*s3 - s2*s2)
+    da = sx*(s2*s4 - s3*s3) - s1*(stx*s4 - s3*st2x) + s2*(stx*s3 - s2*st2x)
+    db = n*(stx*s4 - st2x*s3) - sx*(s1*s4 - s3*s2) + s2*(s1*st2x - stx*s2)
+    dc = n*(s2*st2x - s3*stx) - s1*(s1*st2x - stx*s2) + sx*(s1*s3 - s2*s2)
+    a = da / d; b = db / d; c = dc / d
+    printf "0,%d", y0
+    for (y = y0; y <= y1; y += 4) { t = y - yc; printf " %.1f,%d", a + b*t + c*t*t - 0.5, y }
+    printf " %.1f,%d 0,%d\n", a + b*(y1-yc) + c*(y1-yc)^2 - 0.5, y1, y1
+  }')"
+if [[ -n "$poly" ]]; then
+  echo "  left leaf: erased a stray hinge" >&2
+  magick "$work/la.png" -fill black -stroke none -draw "polygon $poly" "$work/la2.png"
+else
+  cp "$work/la.png" "$work/la2.png"
+fi
+magick "$work/left0.png" "$work/la2.png" -alpha off -compose CopyOpacity -composite "$work/left.png"
+
+# 3. Trim and normalize all three to the same height (at the edge-on swap
+#    only the height is visible), keeping each one's own width.
+for n in left right closed; do
+  magick "$work/$n.png" -trim +repage -filter Lanczos -resize "x$H" "$work/$n-n.png"
+done
+read -r wl _ < <(dims "$work/left-n.png")
+read -r wr _ < <(dims "$work/right-n.png")
+# Give both leaves one width, padding transparent on the outer side, so that
+# open, the hinge is the middle of the pair.
+wm=$(( wl > wr ? wl : wr ))
+magick "$work/left-n.png" -background none -gravity East -extent "${wm}x$H" +repage "$work/left-n.png"
+magick "$work/right-n.png" -background none -gravity West -extent "${wm}x$H" +repage "$work/right-n.png"
+echo "  leaves padded to ${wm} (left was $wl, right $wr)" >&2
+wl=$wm; wr=$wm
+read -r wc _ < <(dims "$work/closed-n.png")
+echo "  height $H: left $wl, right $wr, closed $wc" >&2
+
+# The closed cover's hinge axis: the first column where the heart body (not
+# the thin hinge knuckle in front of it) is at least 30% of the height.
+axis="$(magick "$work/closed-n.png" -alpha extract -scale "${wc}x1!" -depth 8 txt:- |
+  awk -F'[,: ()]+' '!f && NR > 1 && $3 / 255 > 0.3 { print $1; f = 1 }')"
+echo "  closed hinge axis at x=$axis" >&2
+
+webp() { magick "$1" -strip -quality 86 -define webp:alpha-quality=100 -define webp:method=6 "$2"; }
+webp "$work/closed-n.png" "$out/cover-front.webp"
+webp "$work/left-n.png" "$out/leaf-left.webp"
+webp "$work/right-n.png" "$out/leaf-right.webp"
+magick "$src/sky.png" -strip -resize '1024x1536>' -quality 82 "$out/sky.webp"
+
+# 4. The right window: flood-fill the cream paper from just left of the leaf's
+#    middle (the clasp makes the box wider on the right), close the pencil
+#    speckles, keep that one region and its own outline.
+sx=$((wr * 47 / 100)); sy=$((H * 50 / 100))
+magick "$work/right-n.png" -background black -alpha remove -alpha off \
+  -fuzz "$WIN_FUZZ" -fill '#FF0000' -draw "color $sx,$sy floodfill" \
+  -fill black +opaque '#FF0000' -fill white -opaque '#FF0000' \
+  -colorspace gray -morphology Close Disk:4 -blur 0x4 -threshold 55% -morphology Erode Disk:1 "$work/win.png"
+read -r ww wh wx wy < <(magick "$work/win.png" -format '%@\n' info: | tr 'x+' '  ')
+echo "  window ${ww}x${wh} at ${wx},${wy}" >&2
+magick "$work/win.png" -crop "${ww}x${wh}+${wx}+${wy}" +repage -blur 0x0.6 \
+  -background white -alpha shape -strip "$out/window-mask.png"
+
+# The crescent: the largest warm-yellow region in the sky's upper third, so
+# the page can keep the locket clear of it at any aspect ratio.
+read -r sw sh < <(dims "$src/sky.png")
+read -r mw mh mx my < <(magick "$src/sky.png" -crop "${sw}x$((sh / 3))+0+0" +repage \
+  -fx 'r>0.7&&g>0.45&&b<0.45' -morphology Close Disk:3 \
+  -define connected-components:verbose=true -define connected-components:area-threshold=50 \
+  -connected-components 8 null: | awk '/\(255,255,255\)|gray\(255\)/ && $4 > best { best = $4; box = $2 }
+  END { gsub(/[x+]/, " ", box); print box }')
+echo "  moon ${mw}x${mh} at ${mx},${my} in ${sw}x${sh}" >&2
+
+awk -v H="$H" -v wl="$wl" -v wr="$wr" -v wc="$wc" -v ax="$axis" \
+    -v x="$wx" -v y="$wy" -v w="$ww" -v h="$wh" \
+    -v sw="$sw" -v sh="$sh" -v mx="$mx" -v my="$my" -v mw="$mw" -v mh="$mh" 'BEGIN {
+  printf "// Written by tools/prepare-assets.sh. Lengths are in units of the leaf height.\n"
+  printf "window.LOCKET_LAYOUT = {\n"
+  printf "  left: { w: %.5f },\n", wl / H
+  printf "  right: { w: %.5f },\n", wr / H
+  printf "  front: { w: %.5f, axis: %.5f },\n", wc / H, ax / H
+  printf "  window: { x: %.5f, y: %.5f, w: %.5f, h: %.5f },\n", x / H, y / H, w / H, h / H
+  printf "  sky: { aspect: %.5f, moon: { x: %.5f, y: %.5f, w: %.5f, h: %.5f } }\n", sw / sh, mx / sw, my / sh, mw / sw, mh / sh
+  printf "};\n"
+}' > "$out/layout.js"
+
+# 5. App icon: the cat's face, on the cream paper of the left window, which
+#    mirrors the right window about the hinge.
+side=$((ww * 70 / 100))
+cx=$((wl - wx - ww / 2)); cy=$((wy + wh * 44 / 100))
+magick "$work/left-n.png" -crop "${side}x${side}+$((cx - side / 2))+$((cy - side / 2))" +repage \
+  -background '#f6ead2' -alpha remove -alpha off "$work/icon.png"
+for s in 512 192; do
+  magick "$work/icon.png" -filter Lanczos -resize "${s}x${s}" -strip "$out/icon-$s.png"
+done
+magick "$work/icon.png" -filter Lanczos -resize 180x180 -strip "$out/apple-touch-icon.png"
+cat "$out/layout.js" >&2

@@ -5,3 +5,5 @@ node_modules/
 *.local
 .env
 .DS_Store
+# The private photograph is staged here for review and never committed.
+/assets/portrait.*
