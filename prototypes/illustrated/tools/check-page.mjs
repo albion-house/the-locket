@@ -137,16 +137,17 @@ for (const [name, vp, touch] of sizes) {
   const goldAt = async (t, hx, cy) => {
     const file = join(out, `390x844-edge-${String(Math.round(t * 100)).padStart(3, '0')}.png`);
     await page.screenshot({ path: file });
-    // Mean color of a 4x60 css px column, at 2x device pixels.
-    const rgb = execFileSync('magick', [file, '-crop', `8x120+${Math.round(hx * 2 - 4)}+${Math.round(cy * 2 - 60)}`, '+repage',
+    // Mean color of a 2x60 css px column, at 2x device pixels.
+    const rgb = execFileSync('magick', [file, '-crop', `4x120+${Math.round(hx * 2 - 2)}+${Math.round(cy * 2 - 60)}`, '+repage',
       '-scale', '1x1!', '-format', '%[fx:r] %[fx:g] %[fx:b]', 'info:']).toString().trim().split(' ').map(Number);
     return rgb;
   };
   for (const t of [0.46, 0.48, 0.5, 0.52, 0.54]) {
     await page.evaluate((v) => window.__locket.set(v), t);
     const m = await page.evaluate(probe);
-    // Sample the middle of the cover's visible face, or the hinge when it is edge-on.
-    const sx = m.face[1] - m.face[0] < 4 ? m.hingeX : (m.face[0] + m.face[1]) / 2;
+    // Sample the middle of the cover's visible face, or its gold edge when edge-on.
+    const er = await page.evaluate(() => { const r = document.getElementById('edge').getBoundingClientRect(); return (r.left + r.right) / 2; });
+    const sx = m.face[1] - m.face[0] < 4 ? er : (m.face[0] + m.face[1]) / 2;
     const [r, g, b] = await goldAt(t, sx, (m.box[1] + m.box[3]) / 2);
     const edgeOp = await page.evaluate(() => +document.getElementById('edge').style.opacity);
     log(`edge-on p=${t}: cover sample mean rgb ${r.toFixed(2)},${g.toFixed(2)},${b.toFixed(2)} edge opacity ${edgeOp}`);

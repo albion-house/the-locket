@@ -31,12 +31,14 @@
   .leaf img, .cover img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .cover { transform-origin: 0 50%; will-change: transform; }
   .cover .front { right: auto; }
-  /* The cover seen edge-on: warm gold rim with a plum-brown pencil contour. */
-  .edge { position: absolute; top: 0; opacity: 0; z-index: 2; border-radius: 999px;
+  /* The cover seen edge-on: warm gold with a plum-brown pencil contour. */
+  /* An ellipse this slim reads as a lens: widest at the middle, tapering to
+     slightly rounded points at the top and bottom. */
+  .edge { position: absolute; top: 0; opacity: 0; z-index: 2; border-radius: 50% / 50%;
     box-sizing: border-box; border: 1px solid #5c2a3c;
     background:
-      repeating-linear-gradient(172deg, rgba(255, 244, 196, 0.55) 0 1px, transparent 1px 4px),
-      repeating-linear-gradient(8deg, rgba(150, 70, 20, 0.35) 0 1px, transparent 1px 5px),
+      repeating-linear-gradient(94deg, rgba(255, 238, 170, 0.45) 0 1px, transparent 1px 3px),
+      linear-gradient(180deg, rgba(255, 236, 160, 0.5), transparent 30%, transparent 70%, rgba(120, 50, 20, 0.35)),
       linear-gradient(90deg, #a5561c 0%, #e9a024 30%, #ffd86a 52%, #f0ad2c 72%, #b7651e 100%); }
   .cover { z-index: 3; }
   .cover .inner { transform: scaleX(-1); }

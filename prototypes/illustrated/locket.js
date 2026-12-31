@@ -12,7 +12,8 @@
   const MARGIN = 14, GAP = 10;    // css px, at the sides and under the locket
   const MARGIN_V = 28;            // css px kept free above and below
   const MOON_CLEAR = 24;          // css px kept between the locket and the crescent
-  const EDGE_PX = 4;              // css px: the cover's gold edge while it is edge-on
+  const EDGE_TUCK = 6;            // css px: the edge sits this far into the back leaf, over its hinge
+  const EDGE_PX = 5;              // css px: widest point of the cover's gold edge while edge-on
   const SHADE = { front: 0.22, inner: 0.16 };   // most darkening on each face
   const PORTRAIT = '../../assets/portrait.jpg';   // staged privately by the review Site
 
@@ -99,7 +100,6 @@
     Object.assign(front.style, { left: `${-L.front.axis * ho}px`, width: `${L.front.w * ho}px` });
     const W = L.window;
     Object.assign(photo.style, { left: `${W.x * ho}px`, top: `${W.y * ho}px`, width: `${W.w * ho}px`, height: `${W.h * ho}px` });
-    Object.assign(edgeEl.style, { height: `${ho}px` });
     caption.style.left = `${geo.cx}px`;
     caption.style.top = `${geo.cy + ho / 2 + GAP}px`;
   }
@@ -129,11 +129,11 @@
     const faceW = Math.abs(project(turned ? L.left.w : L.front.w - L.front.axis, th).x) * ho * k;
     const ew = EDGE_PX;
     const edgeOpacity = clamp(1 - (faceW - ew) / (2.5 * ew), 0, 1);
-    const grow = project(turned ? L.left.w : L.front.w, th).grow;
+    // A slim lens, its right side against the back leaf's hinge.
     Object.assign(edgeEl.style, {
       opacity: edgeOpacity.toFixed(3),
-      width: `${ew / k}px`, left: `${-ew / k / 2}px`,
-      height: `${ho * (1 + (grow - 1) * 0.5)}px`, top: `${(ho - ho * (1 + (grow - 1) * 0.5)) / 2}px`,
+      width: `${ew / k}px`, left: `${(EDGE_TUCK - ew / 2) / k}px`,
+      height: `${ho * 0.94}px`, top: `${ho * 0.03}px`,
     });
     caption.style.opacity = clamp((e - 0.55) / 0.45, 0, 1).toFixed(3);
     // The button covers what is visible, for the pointer and the focus ring.
