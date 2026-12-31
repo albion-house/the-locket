@@ -140,19 +140,24 @@ magick "$src/sky.png" -strip -resize '1024x1536>' -quality 82 "$out/sky.webp"
 # 4. The right window: flood-fill the window's own backing color (cream
 #    paper, saturated yellow, any fairly flat color) from just left of the
 #    leaf's middle (the clasp makes the box wider on the right), close the
-#    pencil speckles, and keep that one region and its own outline. A fill
-#    that leaks into the rim, or stops at texture, is rejected by its area,
-#    and a tighter or looser tolerance is tried.
+#    pencil speckles, and keep that one region and its own outline, grown a
+#    pixel so it meets the rim's dark inner line with no backing showing. A
+#    fill that leaks into the rim reaches the leaf's outer edge, and one
+#    that stops at texture is tiny; either is rejected and a tighter or
+#    looser tolerance is tried.
 sx=$((wr * 47 / 100)); sy=$((H * 50 / 100))
 found=""
 for fz in $WIN_FUZZS; do
   magick "$work/right-n.png" -background black -alpha remove -alpha off \
     -fuzz "$fz%" -fill '#FF0000' -draw "color $sx,$sy floodfill" \
     -fill black +opaque '#FF0000' -fill white -opaque '#FF0000' \
-    -colorspace gray -morphology Close Disk:4 -blur 0x4 -threshold 55% -morphology Erode Disk:1 "$work/win.png"
+    -colorspace gray -morphology Close Disk:4 -blur 0x4 -threshold 55% -morphology Dilate Disk:1 "$work/win.png"
   frac="$(magick "$work/win.png" -format '%[fx:mean]' info:)"
-  ok="$(awk -v f="$frac" -v w="$wr" -v h="$H" 'BEGIN { a = f; print (a > 0.25 && a < 0.5) ? 1 : 0 }')"
-  echo "  window trace at fuzz $fz%: area $(printf '%.3f' "$frac") of the leaf box$([[ $ok == 1 ]] && echo ', kept')" >&2
+  read -r bw bh bx by < <(magick "$work/win.png" -format '%@\n' info: | tr 'x+' '  ')
+  ok="$(awk -v f="$frac" -v W="$wr" -v H="$H" -v w="$bw" -v h="$bh" -v x="$bx" -v y="$by" 'BEGIN {
+    m = 0.004 * H
+    print (f > 0.15 && x > m && y > m && W - x - w > m && H - y - h > m) ? 1 : 0 }')"
+  echo "  window trace at fuzz $fz%: area $(printf '%.3f' "$frac"), box ${bw}x${bh}+${bx}+${by}$([[ $ok == 1 ]] && echo ', kept')" >&2
   if [[ "$ok" == 1 ]]; then found=1; break; fi
 done
 [[ -n "$found" ]] || { echo "could not trace the right window: no tolerance gave a plausible area" >&2; exit 1; }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Drive the real index.html in headless Chromium and measure it.
 //
-//   PLAYWRIGHT_CORE=/path/to/playwright-core [CHROMIUM_PATH=/path/to/chrome] node tools/check-page.mjs [OUT_DIR]
+//   PLAYWRIGHT_CORE=/path/to/playwright-core [CHROMIUM_PATH=/path/to/chrome] [LOCKET_ENGINE=webkit] node tools/check-page.mjs [OUT_DIR]
 //
 // Serves this folder on a free local port, then for each viewport records the
 // visible assembly's bounding box and its offset from the viewport center,
@@ -18,7 +18,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = process.argv[2] || join(process.env.HOME, '.local/state/the-locket/illustrated-review');
 await mkdir(out, { recursive: true });
 const pwPath = process.env.PLAYWRIGHT_CORE || 'playwright-core';
-const { chromium } = await import(pwPath.startsWith('/') ? pathToFileURL(join(pwPath, 'index.mjs')).href : pwPath);
+const pw = await import(pwPath.startsWith('/') ? pathToFileURL(join(pwPath, 'index.mjs')).href : pwPath);
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
@@ -35,7 +35,11 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const engine = process.env.LOCKET_ENGINE || 'chromium';   // chromium or webkit
+const browser = engine === 'chromium'
+  ? await pw.chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
+  : await pw[engine].launch();
+console.log(`engine ${engine} ${browser.version()}`);
 const failures = [];
 const report = [];
 const log = (s) => { report.push(s); console.log(s); };
@@ -62,11 +66,12 @@ const probe = () => {
   const vis = (el) => el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
   const none = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   const lr = document.querySelector('#leafRight > img');
-  const face = [...document.querySelectorAll('#cover img')].find(vis);
+  const face = [...document.querySelectorAll('#cover img, #leafLeft img')].find(vis);
   const r1 = vis(lr) ? lr.getBoundingClientRect() : none;
   const r2 = face.getBoundingClientRect();
   const hingeX = document.getElementById('leafRight').getBoundingClientRect().left;
-  const coverHinge = document.getElementById('cover').getBoundingClientRect();
+  const coverEl = document.getElementById('cover');
+  const coverHinge = vis(coverEl) ? coverEl.getBoundingClientRect() : { left: hingeX, right: hingeX };
   const cap = document.getElementById('caption').getBoundingClientRect();
   const x0 = Math.min(r1.left, r2.left), x1 = Math.max(r1.right, r2.right);
   const y0 = Math.min(r1.top, r2.top), y1 = Math.max(r1.bottom, r2.bottom);
@@ -76,7 +81,7 @@ const probe = () => {
     box: [x0, y0, x1, y1].map((v) => +v.toFixed(1)),
     dx: +((x0 + x1) / 2 - vw / 2).toFixed(2), dy: +((y0 + y1) / 2 - vh / 2).toFixed(2),
     // The cover box's hinge edge must sit on the back leaf's hinge edge.
-    hinge: +(hingeX - (coverHinge.left < hingeX - 0.5 ? coverHinge.right : coverHinge.left)).toFixed(2),
+    hinge: vis(document.getElementById('leafRight')) ? +(hingeX - (coverHinge.left < hingeX - 0.5 ? coverHinge.right : coverHinge.left)).toFixed(2) : 0,
     hingeX: +hingeX.toFixed(2),
     face: [r2.left, r2.right].map((v) => +v.toFixed(1)),
     cap: [cap.left, cap.top, cap.right, cap.bottom].map((v) => +v.toFixed(1)),
@@ -98,6 +103,8 @@ function checkFit(name, m, needCaption) {
     const [c0, c1, c2, c3] = m.cap;
     if (c0 < 0 || c1 < 0 || c2 > m.vw || c3 > m.vh) fail(`${name}: caption outside viewport ${JSON.stringify(m.cap)}`);
     if (c1 < y1 - 0.5) fail(`${name}: caption overlaps locket (${c1} < ${y1})`);
+    if (c1 - y1 < 13.5) fail(`${name}: caption gap only ${(c1 - y1).toFixed(1)}px`);
+    if (m.vw === 390 && m.vh === 844 && (c1 - y1 < 20 || c1 - y1 > 24.5)) fail(`${name}: caption gap ${(c1 - y1).toFixed(1)}px, want 20-24`);
   }
 }
 
@@ -121,6 +128,7 @@ for (const [name, vp, touch] of sizes) {
   checkFit(`${name} open`, o, true);
   // Open: the hinge (right leaf's left edge) is the center of the screen.
   const hingeX = await page.evaluate(() => document.getElementById('leafRight').getBoundingClientRect().left);
+  log(`${name}: caption gap ${(o.cap[1] - o.box[3]).toFixed(1)}px`);
   log(`${name}: closed box ${JSON.stringify(c.box)} off ${c.dx},${c.dy} | open box ${JSON.stringify(o.box)} off ${o.dx},${o.dy} hingeX ${hingeX.toFixed(1)} (center ${vp.width / 2}) | caption ${JSON.stringify(o.cap)} opacity ${o.capOpacity}`);
   if (Math.abs(hingeX - vp.width / 2) > 2) fail(`${name}: hinge not on center (${hingeX})`);
   await page.screenshot({ path: join(out, `${name}-open.png`) });
@@ -138,6 +146,82 @@ for (const [name, vp, touch] of sizes) {
   const portraitReqs = requests.filter((u) => u.endsWith('/assets/portrait.jpg'));
   log(`${name}: ${requests.length} requests, portrait.jpg tried ${portraitReqs.length}x`);
   if (outside.length) fail(`${name}: requests outside the folder ${outside.join(', ')}`);
+  await ctx.close();
+}
+
+// Rest states: nothing hidden in the render tree, no 3D, sky at the hinge.
+const audit = () => {
+  const d = (id) => getComputedStyle(document.getElementById(id)).display;
+  const threeD = [];
+  for (const el of document.querySelectorAll('*')) {
+    const cs = getComputedStyle(el);
+    if (cs.transform.includes('matrix3d') || cs.perspective !== 'none' || cs.transformStyle === 'preserve-3d' || /transform/.test(cs.willChange)) threeD.push(el.id || el.className || el.tagName);
+  }
+  const inner = document.getElementById('coverInner');
+  const lr = document.getElementById('leafRight').getBoundingClientRect();
+  const st = window.__locket.get();
+  return { p: st.p, target: st.target, edge: d('edge'), cover: d('cover'), coverInner: getComputedStyle(inner).display,
+    front: getComputedStyle(document.getElementById('front')).display, leafLeft: d('leafLeft'), leafRight: d('leafRight'), threeD,
+    hingeX: lr.left, top: lr.top, h: lr.height };
+};
+async function checkRest(page, label, want) {
+  const a = await page.evaluate(audit);
+  const ok = want === 'open'
+    ? a.p === 1 && a.edge === 'none' && a.cover === 'none' && a.leafLeft === 'block' && a.leafRight === 'block'
+    : a.p === 0 && a.edge === 'none' && a.cover === 'block' && a.coverInner === 'none' && a.leafLeft === 'none' && a.leafRight === 'none';
+  let sky = '';
+  if (want === 'open') {
+    // Below the barrel the two hearts part: a column at the hinge there,
+    // from 62% to 90% of the leaf height, must be sky, not a gold line.
+    const file = join(out, `rest-${label}.png`);
+    await page.screenshot({ path: file });
+    const x = Math.round(a.hingeX * 2), y = Math.round((a.top + a.h * 0.62) * 2), hh = Math.round(a.h * 0.28 * 2);
+    const [r, b] = execFileSync('magick', [file, '-crop', `2x${hh}+${x - 1}+${y}`, '+repage', '-format', '%[fx:maxima.r] %[fx:minima.b]', 'info:']).toString().trim().split(' ').map(Number);
+    sky = ` | hinge column below the barrel: max r ${r.toFixed(2)}, min b ${b.toFixed(2)}`;
+    if (!(b > r + 0.05)) fail(`${label}: gold at the hinge between the hearts at rest`);
+    // And the whole hinge strip looks the same with every overlay forced off.
+    const clip = { x: a.hingeX - 12, y: a.top, width: 24, height: a.h };
+    const withAll = await page.screenshot({ clip });
+    await page.addStyleTag({ content: '#edge, #cover { display: none !important; }', }).then((h) => h.evaluate((el) => { el.id = 'bare'; }));
+    const bare = await page.screenshot({ clip });
+    await page.evaluate(() => document.getElementById('bare').remove());
+    const same = Buffer.compare(withAll, bare) === 0;
+    sky += ` | hinge strip identical with overlays off: ${same}`;
+    if (!same) fail(`${label}: something besides the two leaves is drawn at the hinge`);
+  }
+  log(`rest ${label}: ${JSON.stringify(a)}${sky}`);
+  if (!ok) fail(`${label}: rest state not clean`);
+  if (a.threeD.length) fail(`${label}: 3D at rest on ${a.threeD.join(', ')}`);
+}
+{
+  const { ctx, page, errors } = await open({ width: 390, height: 844 }, { touch: true });
+  const settled = (v) => page.waitForFunction((x) => { const s = window.__locket.get(); return s.p === x && s.target === x; }, v);
+  await checkRest(page, 'load-closed', 'closed');
+  await page.tap('#locket'); await settled(1); await page.waitForTimeout(50);
+  await checkRest(page, 'after-open', 'open');
+  await page.tap('#locket'); await settled(0); await page.waitForTimeout(50);
+  await checkRest(page, 'after-close', 'closed');
+  // Interrupted: open, tap again mid-turn, tap a third time; ends open.
+  await page.tap('#locket'); await page.waitForTimeout(300); await page.tap('#locket'); await page.waitForTimeout(200); await page.tap('#locket');
+  await settled(1); await page.waitForTimeout(50);
+  await checkRest(page, 'after-interrupted', 'open');
+  // Hidden mid-turn: the turn finishes at once, and stays clean when shown again.
+  await page.tap('#locket'); await page.waitForTimeout(250);
+  const hide = (v) => page.evaluate((state) => {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+    Object.defineProperty(document, 'hidden', { value: state === 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, v);
+  await hide('hidden');
+  await checkRest(page, 'while-hidden', 'closed');
+  await hide('visible');
+  await checkRest(page, 'after-show', 'closed');
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await checkRest(page, 'after-pageshow', 'closed');
+  await page.tap('#locket'); await settled(1); await page.waitForTimeout(50);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await checkRest(page, 'open-after-pageshow', 'open');
+  if (errors.length) fail(`rest: console ${errors.join(' | ')}`);
   await ctx.close();
 }
 
