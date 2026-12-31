@@ -6,7 +6,7 @@ All art here is generated or hand-authored for this project. None of it was down
 |---|---|---|
 | `assets/source/sky.png` | Prompt 1 below | ChatGPT image generation, run by the project owner |
 | `assets/source/locket-closed.png` | Prompt 2c below, adapted by root | ChatGPT image generation |
-| `assets/source/locket-open.png` | Prompt 3c below, adapted by root | ChatGPT image generation |
+| `assets/source/locket-open.png` | Prompt 3c below, adapted by root for a thin single rim, a sleek short-haired tabby on light yellow and a cream photograph window | ChatGPT image generation |
 | `assets/*.webp`, `assets/window-mask.png`, `assets/icon-*.png`, `assets/apple-touch-icon.png`, `assets/layout.js` | derived from the three sources | `tools/prepare-assets.sh` (ImageMagick 7) |
 | `assets/caption.svg` | hand-authored lettering, each glyph a hand-written stroke path | `tools/draw-caption.mjs` (Node, writes SVG) |
 | `assets/portrait-placeholder.svg` | hand-authored stand-in, a neutral cream card with a faint pencil heart | written by hand |
@@ -20,7 +20,7 @@ The prompts were also asked for this style: dense fine colored pencil on visible
 
 ## Revision 3: the current lockets
 
-Root adapted these prompts when generating the current `locket-closed.png` (delivered at 1254x1254) and `locket-open.png`. In the delivered open image the right window is cream, not yellow. The first lockets, from prompts 2 and 3 further down, are in the history at commit 402e2f9.
+Root adapted these prompts when generating the current `locket-closed.png` (delivered at 1254x1254) and `locket-open.png`. The current open image is root's third: a thin single gold rim, a sleek short-haired tabby on a light yellow backing, and a cream photograph window. An earlier Revision 3 open image with a wide rim is in the history at commit c4fe6da. The first lockets, from prompts 2 and 3 further down, are in the history at commit 402e2f9.
 
 ### Prompt 2c: `locket-closed.png`
 
