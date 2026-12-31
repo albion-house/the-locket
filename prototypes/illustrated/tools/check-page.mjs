@@ -1,0 +1,248 @@
+#!/usr/bin/env node
+// Drive the real index.html in headless Chromium and measure it.
+//
+//   PLAYWRIGHT_CORE=/path/to/playwright-core [CHROMIUM_PATH=/path/to/chrome] node tools/check-page.mjs [OUT_DIR]
+//
+// Serves this folder on a free local port, then for each viewport records the
+// visible assembly's bounding box and its offset from the viewport center,
+// overflow, the caption's box, console errors, and every request (each must
+// stay inside the folder). Screenshots go to OUT_DIR. Exits non-zero on a
+// failed check.
+import { createServer } from 'node:http';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { join, dirname, extname, normalize } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const out = process.argv[2] || join(process.env.HOME, '.local/state/the-locket/illustrated-review');
+await mkdir(out, { recursive: true });
+const pwPath = process.env.PLAYWRIGHT_CORE || 'playwright-core';
+const { chromium } = await import(pwPath.startsWith('/') ? pathToFileURL(join(pwPath, 'index.mjs')).href : pwPath);
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+const served = [];
+const server = createServer(async (req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^\/+/, '');
+  served.push(path || 'index.html');
+  try {
+    const body = await readFile(join(root, path || 'index.html'));
+    res.writeHead(200, { 'content-type': types[extname(path || '.html')] || 'application/octet-stream' });
+    res.end(body);
+  } catch { res.writeHead(404); res.end(); }
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const origin = `http://127.0.0.1:${server.address().port}`;
+
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const failures = [];
+const report = [];
+const log = (s) => { report.push(s); console.log(s); };
+const fail = (s) => { failures.push(s); log(`FAIL ${s}`); };
+
+async function open(viewport, opts = {}) {
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: !!opts.touch, isMobile: !!opts.touch, reducedMotion: opts.reduced ? 'reduce' : 'no-preference' });
+  const page = await ctx.newPage();
+  const errors = [], requests = [];
+  page.on('console', (m) => {
+    if (m.type() !== 'error' && m.type() !== 'warning') return;
+    if (/404/.test(m.text()) && /portrait\.jpg/.test(m.location().url || '')) return;   // the expected fallback
+    errors.push(`${m.type()}: ${m.text()} ${m.location().url || ''}`);
+  });
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('request', (r) => requests.push(r.url()));
+  await page.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => document.getElementById('stage').classList.contains('ready'));
+  return { ctx, page, errors, requests };
+}
+
+// The visible assembly: right leaf plus the cover as projected on screen.
+const probe = () => {
+  const vis = (el) => el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
+  const none = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  const lr = document.querySelector('#leafRight > img');
+  const face = [...document.querySelectorAll('#cover img')].find(vis);
+  const r1 = vis(lr) ? lr.getBoundingClientRect() : none;
+  const r2 = face.getBoundingClientRect();
+  const hingeX = document.getElementById('leafRight').getBoundingClientRect().left;
+  const coverHinge = document.getElementById('cover').getBoundingClientRect();
+  const cap = document.getElementById('caption').getBoundingClientRect();
+  const x0 = Math.min(r1.left, r2.left), x1 = Math.max(r1.right, r2.right);
+  const y0 = Math.min(r1.top, r2.top), y1 = Math.max(r1.bottom, r2.bottom);
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const de = document.documentElement;
+  return {
+    box: [x0, y0, x1, y1].map((v) => +v.toFixed(1)),
+    dx: +((x0 + x1) / 2 - vw / 2).toFixed(2), dy: +((y0 + y1) / 2 - vh / 2).toFixed(2),
+    // The cover box's hinge edge must sit on the back leaf's hinge edge.
+    hinge: +(hingeX - (coverHinge.left < hingeX - 0.5 ? coverHinge.right : coverHinge.left)).toFixed(2),
+    hingeX: +hingeX.toFixed(2),
+    face: [r2.left, r2.right].map((v) => +v.toFixed(1)),
+    cap: [cap.left, cap.top, cap.right, cap.bottom].map((v) => +v.toFixed(1)),
+    capOpacity: +getComputedStyle(document.getElementById('caption')).opacity,
+    scroll: [de.scrollWidth - de.clientWidth, de.scrollHeight - de.clientHeight],
+    moon: window.__locket.moon(),
+    vw, vh, expanded: document.getElementById('locket').getAttribute('aria-expanded'),
+  };
+};
+
+function checkFit(name, m, needCaption) {
+  const [x0, y0, x1, y1] = m.box;
+  if (x0 < 0 || y0 < 0 || x1 > m.vw || y1 > m.vh) fail(`${name}: locket outside viewport ${JSON.stringify(m.box)} in ${m.vw}x${m.vh}`);
+  if (y0 < 27.5 || y1 > m.vh - 27.5) fail(`${name}: less than 28px free above or below (${y0}, ${m.vh - y1})`);
+  if (m.moon && x1 > m.moon.left - 2 && y0 < m.moon.bottom) fail(`${name}: touches the crescent (${x1} vs ${m.moon.left.toFixed(1)}, ${y0} vs ${m.moon.bottom.toFixed(1)})`);
+  if (Math.abs(m.dx) > 1 || Math.abs(m.dy) > 1) fail(`${name}: center offset ${m.dx},${m.dy}`);
+  if (m.scroll[0] > 0 || m.scroll[1] > 0) fail(`${name}: scroll overflow ${m.scroll}`);
+  if (needCaption) {
+    const [c0, c1, c2, c3] = m.cap;
+    if (c0 < 0 || c1 < 0 || c2 > m.vw || c3 > m.vh) fail(`${name}: caption outside viewport ${JSON.stringify(m.cap)}`);
+    if (c1 < y1 - 0.5) fail(`${name}: caption overlaps locket (${c1} < ${y1})`);
+  }
+}
+
+const sizes = [
+  ['390x844', { width: 390, height: 844 }, true],
+  ['360x640', { width: 360, height: 640 }, true],
+  ['844x390', { width: 844, height: 390 }, true],
+  ['1280x800', { width: 1280, height: 800 }, false],
+];
+
+for (const [name, vp, touch] of sizes) {
+  const { ctx, page, errors, requests } = await open(vp, { touch });
+  const c = await page.evaluate(probe);
+  checkFit(`${name} closed`, c, false);
+  await page.screenshot({ path: join(out, `${name}-closed.png`) });
+  if (touch) await page.tap('#locket'); else await page.click('#locket');
+  await page.waitForFunction(() => document.getElementById('locket').getAttribute('aria-expanded') === 'true');
+  const o = await page.evaluate(probe);
+  checkFit(`${name} open`, o, true);
+  // Open: the hinge (right leaf's left edge) is the center of the screen.
+  const hingeX = await page.evaluate(() => document.getElementById('leafRight').getBoundingClientRect().left);
+  log(`${name}: closed box ${JSON.stringify(c.box)} off ${c.dx},${c.dy} | open box ${JSON.stringify(o.box)} off ${o.dx},${o.dy} hingeX ${hingeX.toFixed(1)} (center ${vp.width / 2}) | caption ${JSON.stringify(o.cap)} opacity ${o.capOpacity}`);
+  if (Math.abs(hingeX - vp.width / 2) > 2) fail(`${name}: hinge not on center (${hingeX})`);
+  await page.screenshot({ path: join(out, `${name}-open.png`) });
+  if (errors.length) fail(`${name}: console ${errors.join(' | ')}`);
+  const outside = requests.filter((u) => !u.startsWith(origin + '/') );
+  const portraitReqs = requests.filter((u) => u.endsWith('/assets/portrait.jpg'));
+  log(`${name}: ${requests.length} requests, portrait.jpg tried ${portraitReqs.length}x`);
+  if (outside.length) fail(`${name}: requests outside the folder ${outside.join(', ')}`);
+  await ctx.close();
+}
+
+// Frames across the turn at 390x844, set directly, and the real animation sampled per frame.
+{
+  const { ctx, page, errors } = await open({ width: 390, height: 844 }, { touch: true });
+  const frames = [];
+  const goldAt = async (t, hx, cy) => {
+    const file = join(out, `390x844-edge-${String(Math.round(t * 100)).padStart(3, '0')}.png`);
+    await page.screenshot({ path: file });
+    // Mean color of a 4x60 css px column, at 2x device pixels.
+    const rgb = execFileSync('magick', [file, '-crop', `8x120+${Math.round(hx * 2 - 4)}+${Math.round(cy * 2 - 60)}`, '+repage',
+      '-scale', '1x1!', '-format', '%[fx:r] %[fx:g] %[fx:b]', 'info:']).toString().trim().split(' ').map(Number);
+    return rgb;
+  };
+  for (const t of [0.46, 0.48, 0.5, 0.52, 0.54]) {
+    await page.evaluate((v) => window.__locket.set(v), t);
+    const m = await page.evaluate(probe);
+    // Sample the middle of the cover's visible face, or the hinge when it is edge-on.
+    const sx = m.face[1] - m.face[0] < 4 ? m.hingeX : (m.face[0] + m.face[1]) / 2;
+    const [r, g, b] = await goldAt(t, sx, (m.box[1] + m.box[3]) / 2);
+    const edgeOp = await page.evaluate(() => +document.getElementById('edge').style.opacity);
+    log(`edge-on p=${t}: cover sample mean rgb ${r.toFixed(2)},${g.toFixed(2)},${b.toFixed(2)} edge opacity ${edgeOp}`);
+    // Gold rim or the inner face's cream paper: warm, never the blue sky.
+    if (!(r > 0.5 && r > b + 0.15)) fail(`edge-on p=${t}: the cover does not show at the hinge`);
+  }
+  for (const t of [0, 0.1, 0.2, 0.3, 0.4, 0.45, 0.5, 0.55, 0.6, 0.7, 0.8, 0.9, 1]) {
+    await page.evaluate((v) => window.__locket.set(v), t);
+    const m = await page.evaluate(probe);
+    frames.push({ t, ...m });
+    checkFit(`frame p=${t}`, m, false);
+    if (Math.abs(m.hinge) > 0.75) fail(`frame p=${t}: hinge gap ${m.hinge}px`);
+    log(`frame p=${t.toFixed(2)} box ${JSON.stringify(m.box)} center offset ${m.dx},${m.dy} hinge gap ${m.hinge}`);
+    if ([0, 0.2, 0.4, 0.5, 0.6, 0.8, 1].includes(t)) await page.screenshot({ path: join(out, `390x844-frame-${String(Math.round(t * 100)).padStart(3, '0')}.png`) });
+  }
+  await page.evaluate(() => window.__locket.set(0));
+  // Real-time run: sample every animation frame through a full open.
+  const live = await page.evaluate((probeSrc) => new Promise((resolve) => {
+    const pr = eval(`(${probeSrc})`);
+    const samples = [];
+    const loop = () => {
+      const m = pr();
+      samples.push([m.dx, m.dy, m.hinge]);
+      if (m.expanded === 'true' && samples.length > 5) resolve(samples); else requestAnimationFrame(loop);
+    };
+    document.getElementById('locket').click();
+    requestAnimationFrame(loop);
+  }), probe.toString());
+  const maxOff = Math.max(...live.map(([x, y]) => Math.hypot(x, y)));
+  const maxGap = Math.max(...live.map(([, , h]) => Math.abs(h)));
+  log(`live open: ${live.length} frames, max center offset ${maxOff.toFixed(2)}px, max hinge gap ${maxGap.toFixed(2)}px`);
+  if (maxOff > 1) fail(`live open center offset ${maxOff}`);
+  // A tap mid-turn reverses smoothly: progress must change direction once, with no jump.
+  const rev = await page.evaluate(() => new Promise((resolve) => {
+    const ps = [];
+    document.getElementById('locket').click();             // start closing
+    const t0 = performance.now();
+    let tapped = false;
+    const loop = (now) => {
+      ps.push(window.__locket.get().p);
+      if (!tapped && now - t0 > 450) { tapped = true; document.getElementById('locket').click(); }
+      if (tapped && window.__locket.get().p === window.__locket.get().target) resolve(ps); else requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }));
+  let maxStep = 0, turns = 0;
+  for (let i = 1; i < rev.length; i++) {
+    maxStep = Math.max(maxStep, Math.abs(rev[i] - rev[i - 1]));
+    if (i > 1 && Math.sign(rev[i] - rev[i - 1]) * Math.sign(rev[i - 1] - rev[i - 2]) < 0) turns++;
+  }
+  log(`tap mid-turn: ${rev.length} frames, direction changes ${turns}, largest per-frame step ${maxStep.toFixed(3)} (of 1), ends at p=${rev.at(-1)}`);
+  if (turns > 1 || maxStep > 0.08) fail('mid-turn tap was not smooth');
+  if (errors.length) fail(`frames: console ${errors.join(' | ')}`);
+  await writeFile(join(out, 'frames.json'), JSON.stringify(frames, null, 1));
+  await ctx.close();
+}
+
+// Keyboard: Tab to focus, Enter opens, Space closes, focus ring visible.
+{
+  const { ctx, page } = await open({ width: 390, height: 844 });
+  await page.keyboard.press('Tab');
+  const focused = await page.evaluate(() => document.activeElement.id + ' ' + getComputedStyle(document.activeElement).outlineStyle);
+  await page.screenshot({ path: join(out, 'keyboard-1-focus.png') });
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('locket').getAttribute('aria-expanded') === 'true');
+  const a = await page.evaluate(() => ({ label: document.getElementById('locket').getAttribute('aria-label'), status: document.getElementById('status').textContent, cat: document.getElementById('catImg').alt, hidden: document.getElementById('stage').getAttribute('aria-hidden') }));
+  await page.screenshot({ path: join(out, 'keyboard-2-enter-open.png') });
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => document.getElementById('locket').getAttribute('aria-expanded') === 'false');
+  const b = await page.evaluate(() => ({ label: document.getElementById('locket').getAttribute('aria-label'), status: document.getElementById('status').textContent, cat: document.getElementById('catImg').alt, hidden: document.getElementById('stage').getAttribute('aria-hidden') }));
+  await page.screenshot({ path: join(out, 'keyboard-3-space-closed.png') });
+  log(`keyboard: focus "${focused}"; after Enter ${JSON.stringify(a)}; after Space ${JSON.stringify(b)}`);
+  if (!focused.startsWith('locket ') || focused.endsWith('none')) fail('keyboard focus ring missing');
+  if (a.hidden !== 'false' || !a.cat || b.hidden !== 'true' || b.cat) fail('assistive state wrong');
+  await ctx.close();
+}
+
+// Reduced motion: no turn, a short cross-fade.
+{
+  const { ctx, page } = await open({ width: 390, height: 844 }, { reduced: true });
+  await page.click('#locket');
+  const mid = await page.evaluate(() => new Promise((r) => setTimeout(() => r(document.getElementById('cover').style.transform), 80)));
+  await page.waitForFunction(() => document.getElementById('locket').getAttribute('aria-expanded') === 'true');
+  const after = await page.evaluate(() => document.getElementById('cover').style.transform);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(out, 'reduced-motion-open.png') });
+  log(`reduced motion: cover transform at 80 ms "${mid}", after "${after}"`);
+  if (mid && mid !== 'none') fail('reduced motion still turns');
+  await ctx.close();
+}
+
+await browser.close();
+server.close();
+const outsideServed = served.filter((p) => p.startsWith('..'));
+log(`served ${new Set(served).size} distinct files: ${[...new Set(served)].sort().join(', ')}`);
+if (outsideServed.length) fail('request outside folder');
+await writeFile(join(out, 'report.txt'), report.join('\n') + '\n' + (failures.length ? `\n${failures.length} FAILURES\n` : '\nALL CHECKS PASSED\n'));
+console.log(failures.length ? `\n${failures.length} FAILURES` : '\nALL CHECKS PASSED');
+process.exit(failures.length ? 1 : 0);
