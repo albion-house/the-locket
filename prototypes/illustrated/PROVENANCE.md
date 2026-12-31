@@ -8,6 +8,7 @@ All art here is generated or hand-authored for this project. None of it was down
 | `assets/source/locket-closed.png` | Prompt 2 below | ChatGPT image generation, same conversation |
 | `assets/source/locket-open.png` | Prompt 3 below | ChatGPT image generation, same conversation |
 | `assets/*.webp`, `assets/window-mask.png`, `assets/icon-*.png`, `assets/apple-touch-icon.png`, `assets/layout.js` | derived from the three sources | `tools/prepare-assets.sh` (ImageMagick 7) |
+| `assets/caption.svg` | hand-authored lettering, each glyph a hand-written stroke path | `tools/draw-caption.mjs` (Node, writes SVG) |
 | `assets/portrait-placeholder.svg` | hand-authored stand-in, a neutral cream card with a faint pencil heart | written by hand |
 | stand-ins drawn by `tools/draw-standins.mjs` (not committed, regenerated on demand) | hand-authored stand-in | Node script writing SVG, rendered with `rsvg-convert` |
 

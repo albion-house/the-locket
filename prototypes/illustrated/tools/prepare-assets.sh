@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Turn the three source images into the web assets the page uses.
 #
-#   tools/prepare-assets.sh [SOURCE_DIR]
+#   tools/prepare-assets.sh [SOURCE_DIR] [OUT_DIR]
 #
+# OUT_DIR defaults to assets/; give another folder to try new art without
+# touching the committed assets.
 # SOURCE_DIR defaults to assets/source and must hold sky.png (portrait),
 # locket-closed.png (square) and locket-open.png (landscape, both leaves, the
 # central hinge at the exact horizontal center). The lockets may have alpha or
@@ -21,13 +23,14 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 src="${1:-$here/assets/source}"
-out="$here/assets"
+out="${2:-$here/assets}"
+mkdir -p "$out"
 work="$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/locket-prepare.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
 H=720               # leaf height in pixels: about 2x the largest leaf on screen
 KEY_FUZZ=14%        # magenta key tolerance
-WIN_FUZZ=16%        # tolerance when flood-filling the cream window
+WIN_FUZZS="16 12 9 6 20 26"   # flood tolerances to try for the window, in order
 
 for f in sky.png locket-closed.png locket-open.png; do
   [[ -f "$src/$f" ]] || { echo "missing $src/$f" >&2; exit 1; }
@@ -130,14 +133,25 @@ webp "$work/left-n.png" "$out/leaf-left.webp"
 webp "$work/right-n.png" "$out/leaf-right.webp"
 magick "$src/sky.png" -strip -resize '1024x1536>' -quality 82 "$out/sky.webp"
 
-# 4. The right window: flood-fill the cream paper from just left of the leaf's
-#    middle (the clasp makes the box wider on the right), close the pencil
-#    speckles, keep that one region and its own outline.
+# 4. The right window: flood-fill the window's own backing color (cream
+#    paper, saturated yellow, any fairly flat color) from just left of the
+#    leaf's middle (the clasp makes the box wider on the right), close the
+#    pencil speckles, and keep that one region and its own outline. A fill
+#    that leaks into the rim, or stops at texture, is rejected by its area,
+#    and a tighter or looser tolerance is tried.
 sx=$((wr * 47 / 100)); sy=$((H * 50 / 100))
-magick "$work/right-n.png" -background black -alpha remove -alpha off \
-  -fuzz "$WIN_FUZZ" -fill '#FF0000' -draw "color $sx,$sy floodfill" \
-  -fill black +opaque '#FF0000' -fill white -opaque '#FF0000' \
-  -colorspace gray -morphology Close Disk:4 -blur 0x4 -threshold 55% -morphology Erode Disk:1 "$work/win.png"
+found=""
+for fz in $WIN_FUZZS; do
+  magick "$work/right-n.png" -background black -alpha remove -alpha off \
+    -fuzz "$fz%" -fill '#FF0000' -draw "color $sx,$sy floodfill" \
+    -fill black +opaque '#FF0000' -fill white -opaque '#FF0000' \
+    -colorspace gray -morphology Close Disk:4 -blur 0x4 -threshold 55% -morphology Erode Disk:1 "$work/win.png"
+  frac="$(magick "$work/win.png" -format '%[fx:mean]' info:)"
+  ok="$(awk -v f="$frac" -v w="$wr" -v h="$H" 'BEGIN { a = f; print (a > 0.25 && a < 0.5) ? 1 : 0 }')"
+  echo "  window trace at fuzz $fz%: area $(printf '%.3f' "$frac") of the leaf box$([[ $ok == 1 ]] && echo ', kept')" >&2
+  if [[ "$ok" == 1 ]]; then found=1; break; fi
+done
+[[ -n "$found" ]] || { echo "could not trace the right window: no tolerance gave a plausible area" >&2; exit 1; }
 read -r ww wh wx wy < <(magick "$work/win.png" -format '%@\n' info: | tr 'x+' '  ')
 echo "  window ${ww}x${wh} at ${wx},${wy}" >&2
 magick "$work/win.png" -crop "${ww}x${wh}+${wx}+${wy}" +repage -blur 0x0.6 \

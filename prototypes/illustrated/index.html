@@ -54,10 +54,11 @@
   #locket:focus { outline: none; }
   #locket:focus-visible { outline: 3px solid #ffe9a8; outline-offset: 6px;
     box-shadow: 0 0 0 9px rgba(22, 34, 122, 0.55); }
-  #caption { position: fixed; left: 0; top: 0; margin: 0; white-space: nowrap;
-    font-size: 1.45rem; letter-spacing: 0.02em; font-style: italic;
-    text-shadow: 0 1px 2px rgba(10, 14, 60, 0.9), 0 0 14px rgba(10, 14, 60, 0.7);
+  #caption { position: fixed; left: 0; top: 0; margin: 0; line-height: 0;
     opacity: 0; pointer-events: none; transform: translate(-50%, 0); }
+  /* 1.7rem keeps the caption box the height the layout was tuned for. */
+  #caption img { display: block; height: 1.7rem; width: auto;
+    filter: drop-shadow(0 1px 1.5px rgba(10, 14, 60, 0.85)) drop-shadow(0 0 8px rgba(10, 14, 60, 0.55)); }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   #stage.fade { transition: opacity 160ms ease; opacity: 0; }
@@ -80,7 +81,8 @@
     </div>
   </div>
   <button id="locket" type="button" aria-expanded="false" aria-label="Open the locket"></button>
-  <p id="caption" aria-hidden="true">the wonderful cat</p>
+  <!-- Hand-lettered caption. For a raster from root, change src to assets/caption.webp. -->
+  <p id="caption" aria-hidden="true"><img id="captionImg" src="assets/caption.svg" alt="the wonderful cat" width="396" height="62" draggable="false"></p>
   <p id="status" class="sr-only" aria-live="polite"></p>
   <noscript><p>The locket needs JavaScript to open.</p></noscript>
 </main>

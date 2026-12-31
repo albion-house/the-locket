@@ -112,6 +112,8 @@ for (const [name, vp, touch] of sizes) {
   const { ctx, page, errors, requests } = await open(vp, { touch });
   const c = await page.evaluate(probe);
   checkFit(`${name} closed`, c, false);
+  const namedClosed = await page.getByRole('img', { name: 'the wonderful cat', exact: true }).count();
+  if (namedClosed !== 0) fail(`${name}: caption is announced while closed`);
   await page.screenshot({ path: join(out, `${name}-closed.png`) });
   if (touch) await page.tap('#locket'); else await page.click('#locket');
   await page.waitForFunction(() => document.getElementById('locket').getAttribute('aria-expanded') === 'true');
@@ -122,6 +124,15 @@ for (const [name, vp, touch] of sizes) {
   log(`${name}: closed box ${JSON.stringify(c.box)} off ${c.dx},${c.dy} | open box ${JSON.stringify(o.box)} off ${o.dx},${o.dy} hingeX ${hingeX.toFixed(1)} (center ${vp.width / 2}) | caption ${JSON.stringify(o.cap)} opacity ${o.capOpacity}`);
   if (Math.abs(hingeX - vp.width / 2) > 2) fail(`${name}: hinge not on center (${hingeX})`);
   await page.screenshot({ path: join(out, `${name}-open.png`) });
+  // The caption's accessible name is exactly the text, and only while open.
+  const named = await page.getByRole('img', { name: 'the wonderful cat', exact: true }).count();
+  log(`${name}: caption image named "the wonderful cat": ${named} open`);
+  if (named !== 1) fail(`${name}: caption accessible name missing or wrong (${named})`);
+  const capInSafe = await page.evaluate(() => {
+    const r = document.getElementById('captionImg').getBoundingClientRect();
+    return r.width > 50 && r.left >= 0 && r.right <= document.documentElement.clientWidth && r.bottom <= window.innerHeight;
+  });
+  if (!capInSafe) fail(`${name}: caption image outside the viewport or not drawn`);
   if (errors.length) fail(`${name}: console ${errors.join(' | ')}`);
   const outside = requests.filter((u) => !u.startsWith(origin + '/') );
   const portraitReqs = requests.filter((u) => u.endsWith('/assets/portrait.jpg'));
@@ -202,6 +213,16 @@ for (const [name, vp, touch] of sizes) {
   if (turns > 1 || maxStep > 0.08) fail('mid-turn tap was not smooth');
   if (errors.length) fail(`frames: console ${errors.join(' | ')}`);
   await writeFile(join(out, 'frames.json'), JSON.stringify(frames, null, 1));
+  await ctx.close();
+}
+
+// The caption alone at 3x, as the browser draws it.
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+  const page = await ctx.newPage();
+  await page.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
+  await page.evaluate(() => window.__locket.set(1));
+  await page.locator('#caption').screenshot({ path: join(out, 'caption-3x-browser.png') });
   await ctx.close();
 }
 
