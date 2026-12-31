@@ -47,7 +47,7 @@ ICON_CY=41          # icon center from the window's top, % of its height
 H=720               # leaf height in pixels: about 2x the largest leaf on screen
 KEY_FUZZ=14%        # magenta key tolerance
 WIN_FUZZS="16 12 9 6 20 26"   # flood tolerances to try for the window, in order
-COVER_TOLERANCE=2   # px a drop-in cover's box may differ from the committed one
+COVER_TOLERANCE=${COVER_TOLERANCE:-2}   # px a drop-in cover's box may differ from the committed one; set it in the environment to override
 
 dims() { magick identify -format '%w %h\n' "$1"; }
 # The closed cover's hinge axis: the first column where the heart body (not
