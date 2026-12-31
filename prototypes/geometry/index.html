@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#152665">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>The Locket</title>
+<link rel="icon" href="assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="locket.css">
+</head>
+<body>
+<main id="scene" aria-label="The Locket">
+<canvas id="sky" aria-hidden="true"></canvas>
+<button id="pendant" type="button" aria-label="Open the golden locket" aria-pressed="false" aria-describedby="closed-description">
+<svg id="stage" viewBox="-200 -202 400 404" role="presentation" aria-hidden="true">
+<defs>
+  <path id="heart" d="M104 189 C94 179 54 152 31 127 C9 103 -1 76 4 50 C8 20 28 6 55 6 C76 6 94 20 104 39 C115 18 133 6 154 6 C181 6 201 22 205 50 C210 82 196 109 175 133 C154 155 124 177 104 189Z"/>
+  <clipPath id="shape"><use href="#heart"/></clipPath>
+  <linearGradient id="edge" x1="0" x2=".8" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#ffdf87"/><stop offset=".17" stop-color="#957041"/><stop offset=".30" stop-color="#ffe1a0"/><stop offset=".51" stop-color="#b97526"/><stop offset=".72" stop-color="#4f2e24"/><stop offset=".91" stop-color="#f1bb58"/><stop offset="1" stop-color="#633a24"/></linearGradient>
+  <linearGradient id="innergold" x1="0" y1="0" x2=".75" y2="1"><stop stop-color="#efc569"/><stop offset=".18" stop-color="#ffde90"/><stop offset=".35" stop-color="#b18448"/><stop offset=".50" stop-color="#f1c772"/><stop offset=".78" stop-color="#8d612e"/><stop offset="1" stop-color="#ffda84"/></linearGradient>
+  <radialGradient id="warm" cx=".30" cy=".28" r=".92"><stop stop-color="#fff1ab"/><stop offset=".21" stop-color="#ecd07f"/><stop offset=".46" stop-color="#dda451"/><stop offset=".77" stop-color="#b77e39"/><stop offset=".94" stop-color="#9a663b"/><stop offset="1" stop-color="#e3b863"/></radialGradient>
+  <linearGradient id="light" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#fffce1"/><stop offset=".44" stop-color="#b88c49"/><stop offset=".60" stop-color="#ffe7a0"/><stop offset="1" stop-color="#e4a94e"/></linearGradient>
+  <pattern id="rimTooth" patternUnits="userSpaceOnUse" width="8" height="7"><path d="M.2 2.4l2.8-1.1m1.9 5.1l1.4-.7m-4.4-.1l1.5-.65m2.8-1.6l.9-.4" fill="none" stroke="#b06b31" stroke-width=".31" opacity=".55"/><path d="M2 2.9l2.7-.95M.2 5.2l1-.5M6.3 4l.9-.55" fill="none" stroke="#fff1aa" stroke-width=".42" opacity=".85"/></pattern>
+  <radialGradient id="velvet"><stop stop-color="#353760"/><stop offset=".78" stop-color="#252441"/><stop offset="1" stop-color="#16182e"/></radialGradient>
+  <g id="rim">
+    <use href="#heart" fill="url(#innergold)" stroke="#55371e" stroke-width="1.8"/><use href="#heart" fill="url(#rimTooth)" />
+    <use href="#heart" transform="translate(3.1 2.9) scale(.970)" fill="none" stroke="url(#light)" stroke-width="2.2"/>
+    <use href="#heart" transform="translate(6.5 6.1) scale(.938)" fill="none" stroke="#794922" stroke-width="1.5"/>
+    <use href="#heart" transform="translate(8.0 7.6) scale(.923)" fill="none" stroke="#ffe7a6" stroke-width="1.0"/>
+    <use href="#heart" transform="translate(6.7 6.3) scale(.936)" fill="none" stroke="#ebca7d" stroke-width=".9" stroke-dasharray=".35 2.6" stroke-linecap="round"/>
+  </g>
+  <g id="casing">
+    <use href="#heart" fill="url(#edge)" stroke="#6e4729" stroke-width="1"/>
+  </g>
+  <g id="inner">
+    <use href="#rim"/>
+    <g transform="translate(11.4 10.6) scale(.89)" clip-path="url(#shape)">
+      <use href="#heart" fill="url(#velvet)"/>
+    </g>
+    <use href="#heart" transform="translate(11.4 10.6) scale(.89)" fill="none" stroke="#66462e" stroke-width="2"/>
+  </g>
+</defs>
+<g id="pose">
+  <g id="backleaf">
+    <g id="bail" fill="none" stroke-linecap="round"><path d="M101 33 C100 27 91 24 93 12 C96 -1 110 -8 114 -4 C123 6 110 23 105 31" stroke="#654927" stroke-width="5.7"/><path d="M101 33 C100 27 91 24 93 12 C96 -1 110 -8 114 -4 C123 6 110 23 105 31" stroke="url(#light)" stroke-width="3.8"/></g>
+    <use href="#casing" transform="translate(1 3)"/>
+    <use href="#inner"/>
+    <g transform="translate(11.4 10.6) scale(.89)" clip-path="url(#shape)">
+      <g id="placeholder" fill="none" stroke="#ac9275" stroke-width=".7"><path d="M104 81 Q105 92 115 94 Q105 96 104 107 Q102 96 93 94 Q102 93 104 81Z"/><circle cx="104" cy="94" r="15" stroke-dasharray=".6 2.7" opacity=".68"/></g>
+      <image id="photo" x="-1" y="0" width="210" height="194" preserveAspectRatio="xMidYMid slice" visibility="hidden" />
+    </g>
+    <use href="#heart" transform="translate(11.4 10.6) scale(.89)" fill="none" stroke="#513b2a" stroke-width="1.4"/>
+  </g>
+  <g id="leafEdge" aria-hidden="true"></g>
+  <g id="frontleaf">
+    <use href="#rim"/>
+    <g transform="translate(5.6 5) scale(.946)" clip-path="url(#shape)">
+      <use href="#heart" fill="url(#warm)"/>
+      <image href="assets/engraved-pegasus.webp" x="0" y="0" width="208" height="194" preserveAspectRatio="none"/>
+    </g>
+    <use href="#heart" transform="translate(5.6 5) scale(.946)" fill="none" stroke="#835c37" stroke-width="1.2"/>
+    <use href="#heart" transform="translate(7.7 7.3) scale(.926)" fill="none" stroke="#ffeab0" stroke-width=".65"/>
+  </g>
+  <g id="leftinside" visibility="hidden">
+    <use href="#inner"/>
+    <g transform="translate(11.4 10.6) scale(.89)" clip-path="url(#shape)">
+      <image href="assets/wonderful-cat.webp" x="0" y="0" width="208" height="194" preserveAspectRatio="none"/>
+    </g>
+    <use href="#heart" transform="translate(11.4 10.6) scale(.89)" fill="none" stroke="#674b30" stroke-width="1.5"/>
+  </g>
+  <g id="hinge" aria-hidden="true"><path d="M3.8 45 L3.8 80" stroke="#805735" stroke-width="4.8" stroke-linecap="round"/><path d="M3.2 47 L3.2 77" stroke="#f4cf81" stroke-width="2.6" stroke-linecap="round"/><path d="M1.9 55h3.7 M1.9 67h3.7" stroke="#775433" stroke-width="1"/></g>
+</g>
+</svg>
+</button>
+<p id="inscription" aria-hidden="true">the wonderful cat</p>
+<p id="hint" aria-hidden="true">Touch to open</p>
+<span class="sr-only" id="closed-description">A winged horse is engraved on a golden heart beneath the crescent moon.</span>
+<span class="sr-only" id="open-description">Inside the golden heart, a colored-pencil cat is on the left and R’s photograph is on the right.</span>
+<noscript><p class="nojs">This locket opens with JavaScript enabled.</p></noscript>
+</main>
+<script src="sky.js"></script><script src="locket.js"></script>
+</body></html>
