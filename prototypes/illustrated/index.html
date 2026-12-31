@@ -33,17 +33,8 @@
   /* 3D and layer hints exist only while the cover turns; at rest, what is
      not shown is display:none (set by locket.js), never just transparent. */
   #stage.turning .cover { will-change: transform; }
-  #leafLeft, #leafRight, .edge { display: none; }
+  #leafLeft, #leafRight { display: none; }
   .cover .front { right: auto; }
-  /* The cover seen edge-on: warm gold with a plum-brown pencil contour. */
-  /* An ellipse this slim reads as a lens: widest at the middle, tapering to
-     slightly rounded points at the top and bottom. */
-  .edge { position: absolute; top: 0; opacity: 0; z-index: 2; border-radius: 50% / 50%;
-    box-sizing: border-box; border: 1px solid #5c2a3c;
-    background:
-      repeating-linear-gradient(94deg, rgba(255, 238, 170, 0.45) 0 1px, transparent 1px 3px),
-      linear-gradient(180deg, rgba(255, 236, 160, 0.5), transparent 30%, transparent 70%, rgba(120, 50, 20, 0.35)),
-      linear-gradient(90deg, #a5561c 0%, #e9a024 30%, #ffd86a 52%, #f0ad2c 72%, #b7651e 100%); }
   .cover { z-index: 3; }
   .cover .inner { transform: scaleX(-1); }
   .cover .inner, .cover.turned .front { display: none; }
@@ -79,7 +70,6 @@
       <img src="assets/leaf-right.webp" alt="" draggable="false">
       <div class="photo" id="photo"><img id="photoImg" src="assets/portrait-placeholder.svg" alt="" draggable="false"></div>
     </div>
-    <div class="edge" id="edge"></div>
     <div class="cover" id="cover">
       <img class="front" id="front" src="assets/cover-front.webp" alt="" draggable="false">
       <img class="inner" id="coverInner" src="assets/leaf-left.webp" alt="" draggable="false">

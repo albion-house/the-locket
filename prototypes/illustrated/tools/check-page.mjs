@@ -160,15 +160,15 @@ const audit = () => {
   const inner = document.getElementById('coverInner');
   const lr = document.getElementById('leafRight').getBoundingClientRect();
   const st = window.__locket.get();
-  return { p: st.p, target: st.target, edge: d('edge'), cover: d('cover'), coverInner: getComputedStyle(inner).display,
+  return { p: st.p, target: st.target, cover: d('cover'), coverInner: getComputedStyle(inner).display,
     front: getComputedStyle(document.getElementById('front')).display, leafLeft: d('leafLeft'), leafRight: d('leafRight'), threeD,
     hingeX: lr.left, top: lr.top, h: lr.height };
 };
 async function checkRest(page, label, want) {
   const a = await page.evaluate(audit);
   const ok = want === 'open'
-    ? a.p === 1 && a.edge === 'none' && a.cover === 'none' && a.leafLeft === 'block' && a.leafRight === 'block'
-    : a.p === 0 && a.edge === 'none' && a.cover === 'block' && a.coverInner === 'none' && a.leafLeft === 'none' && a.leafRight === 'none';
+    ? a.p === 1 && a.cover === 'none' && a.leafLeft === 'block' && a.leafRight === 'block'
+    : a.p === 0 && a.cover === 'block' && a.coverInner === 'none' && a.leafLeft === 'none' && a.leafRight === 'none';
   let sky = '';
   if (want === 'open') {
     // Below the barrel the two hearts part: a column at the hinge there,
@@ -182,7 +182,7 @@ async function checkRest(page, label, want) {
     // And the whole hinge strip looks the same with every overlay forced off.
     const clip = { x: a.hingeX - 12, y: a.top, width: 24, height: a.h };
     const withAll = await page.screenshot({ clip });
-    await page.addStyleTag({ content: '#edge, #cover { display: none !important; }', }).then((h) => h.evaluate((el) => { el.id = 'bare'; }));
+    await page.addStyleTag({ content: '#cover { display: none !important; }', }).then((h) => h.evaluate((el) => { el.id = 'bare'; }));
     const bare = await page.screenshot({ clip });
     await page.evaluate(() => document.getElementById('bare').remove());
     const same = Buffer.compare(withAll, bare) === 0;
@@ -229,25 +229,42 @@ async function checkRest(page, label, want) {
 {
   const { ctx, page, errors } = await open({ width: 390, height: 844 }, { touch: true });
   const frames = [];
-  const goldAt = async (t, hx, cy) => {
-    const file = join(out, `390x844-edge-${String(Math.round(t * 100)).padStart(3, '0')}.png`);
-    await page.screenshot({ path: file });
-    // Mean color of a 2x60 css px column, at 2x device pixels.
-    const rgb = execFileSync('magick', [file, '-crop', `4x120+${Math.round(hx * 2 - 2)}+${Math.round(cy * 2 - 60)}`, '+repage',
-      '-scale', '1x1!', '-format', '%[fx:r] %[fx:g] %[fx:b]', 'info:']).toString().trim().split(' ').map(Number);
-    return rgb;
-  };
+  // Near edge-on, nothing stands at the hinge but the cover's own sliver:
+  // the frame with the cover differs from the frame without it only inside
+  // the cover's projected box, and at dead edge-on not at all.
+  const bareStyle = async (on) => page.evaluate((v) => {
+    let el = document.getElementById('bare');
+    if (v && !el) { el = document.createElement('style'); el.id = 'bare'; el.textContent = '#cover { display: none !important; }'; document.head.append(el); }
+    if (!v && el) el.remove();
+  }, on);
+  if (await page.locator('#edge').count()) fail('the edge-on lens still exists');
   for (const t of [0.46, 0.48, 0.5, 0.52, 0.54]) {
     await page.evaluate((v) => window.__locket.set(v), t);
     const m = await page.evaluate(probe);
-    // Sample the middle of the cover's visible face, or its gold edge when edge-on.
-    const er = await page.evaluate(() => { const r = document.getElementById('edge').getBoundingClientRect(); return (r.left + r.right) / 2; });
-    const sx = m.face[1] - m.face[0] < 4 ? er : (m.face[0] + m.face[1]) / 2;
-    const [r, g, b] = await goldAt(t, sx, (m.box[1] + m.box[3]) / 2);
-    const edgeOp = await page.evaluate(() => +document.getElementById('edge').style.opacity);
-    log(`edge-on p=${t}: cover sample mean rgb ${r.toFixed(2)},${g.toFixed(2)},${b.toFixed(2)} edge opacity ${edgeOp}`);
-    // Gold, or the inner face (pale backing): never the blue sky.
-    if (!(r > 0.45 && r > b + 0.03)) fail(`edge-on p=${t}: the cover does not show at the hinge`);
+    // The cover's own sliver: its visible face image, hinge knuckle included.
+    const cr = await page.evaluate(() => { const im = [...document.querySelectorAll('#cover img')].find((e) => getComputedStyle(e).display !== 'none'); const r = im.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
+    const tag = String(Math.round(t * 100)).padStart(3, '0');
+    const a = join(out, `390x844-edge-${tag}.png`), b = join(out, `_bare-${tag}.png`);
+    await page.screenshot({ path: a });
+    await bareStyle(true); await page.screenshot({ path: b }); await bareStyle(false);
+    // Bounding box of what differs by more than resampling noise, with
+    // isolated specks of texture opened away; a drawn line survives. At 2x.
+    let diff = '';
+    try {
+      diff = execFileSync('magick', [a, b, '-compose', 'difference', '-composite', '-colorspace', 'gray', '-threshold', '25%', '-morphology', 'Open', 'Square:1', '-format', '%@', 'info:'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    } catch { diff = ''; }
+    execFileSync('rm', ['-f', b]);
+    const mm = /^(\d+)x(\d+)\+(\d+)\+(\d+)$/.exec(diff);
+    const none = !mm || +mm[1] === 0 || +mm[2] === 0 || +mm[1] >= 780;
+    let msg = 'no difference';
+    if (!none) {
+      const [w, h, x, y] = mm.slice(1).map((v) => +v / 2);
+      msg = `differs in ${w}x${h} at ${x},${y} css px; cover face box ${cr.map((v) => v.toFixed(1)).join(',')}`;
+      // Allow a device pixel of antialiasing around the cover's own box.
+      if (x < cr[0] - 1 || x + w > cr[2] + 1 || y < cr[1] - 1 || y + h > cr[3] + 1) fail(`edge-on p=${t}: something besides the cover's sliver is drawn at the hinge`);
+      if (t === 0.5 && w > 1.5) fail(`edge-on p=0.50: the cover shows ${w}px wide at dead edge-on`);
+    }
+    log(`edge-on p=${t}: face ${(m.face[1] - m.face[0]).toFixed(1)}px wide; ${msg}`);
   }
   for (const t of [0, 0.1, 0.2, 0.3, 0.4, 0.45, 0.5, 0.55, 0.6, 0.7, 0.8, 0.9, 1]) {
     await page.evaluate((v) => window.__locket.set(v), t);

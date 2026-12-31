@@ -72,7 +72,7 @@ try {
     }
     const lr = document.getElementById('leafRight').getBoundingClientRect();
     const st = window.__locket.get();
-    return { p: st.p, target: st.target, edge: d('edge'), cover: d('cover'), coverInner: getComputedStyle(document.getElementById('coverInner')).display,
+    return { p: st.p, target: st.target, cover: d('cover'), coverInner: getComputedStyle(document.getElementById('coverInner')).display,
       leafLeft: d('leafLeft'), leafRight: d('leafRight'), threeD, hingeX: lr.left, top: lr.top, h: lr.height };`;
   const tap = () => run(`document.getElementById('locket').click()`);
   const settle = (v) => runAsync(`const done = arguments[1]; const v = arguments[0];
@@ -82,8 +82,8 @@ try {
   async function checkRest(label, want) {
     const a = await run(audit);
     const ok = want === 'open'
-      ? a.p === 1 && a.edge === 'none' && a.cover === 'none' && a.leafLeft === 'block' && a.leafRight === 'block'
-      : a.p === 0 && a.edge === 'none' && a.cover === 'block' && a.coverInner === 'none' && a.leafLeft === 'none' && a.leafRight === 'none';
+      ? a.p === 1 && a.cover === 'none' && a.leafLeft === 'block' && a.leafRight === 'block'
+      : a.p === 0 && a.cover === 'block' && a.coverInner === 'none' && a.leafLeft === 'none' && a.leafRight === 'none';
     let extra = '';
     const png = Buffer.from(await wd('GET', `/session/${sid}/screenshot`), 'base64');
     const file = join(out, `webkit-rest-${label}.png`);

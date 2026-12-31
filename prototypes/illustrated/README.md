@@ -2,7 +2,7 @@
 
 A static, phone-first page. Open `index.html` from any static server. It has no build step, no framework and no external requests, and it uses only relative paths, so the whole folder can be copied into the review Site.
 
-A tap, a click, Enter or Space opens the locket, and the same closes it. The cover is one flat image hinged at its left edge. It turns left under gentle perspective, and its image swaps from the closed face to the left inner leaf when it is edge-on. A narrow gold edge stands at the hinge for the few frames when the cover is thinner than a line. Every frame, the whole assembly is scaled and moved so the middle of what is visible stays on the middle of the screen. With `prefers-reduced-motion: reduce`, the locket cross-fades between its states without turning.
+A tap, a click, Enter or Space opens the locket, and the same closes it. The cover is one flat image hinged at its left edge. It turns left under gentle perspective, and its image swaps from the closed face to the left inner leaf when it is edge-on. 3D exists only while the cover turns: at rest, open shows a plain left leaf and closed shows the flat cover, and anything not shown is `display:none`, so no hidden layer is left for a browser to composite. Every frame, the whole assembly is scaled and moved so the middle of what is visible stays on the middle of the screen. With `prefers-reduced-motion: reduce`, the locket cross-fades between its states without turning.
 
 ## The caption
 
@@ -21,6 +21,8 @@ Supply the photograph as a JPEG cropped to a square (1:1), at least 1000x1000 px
 - `tools/prepare-assets.sh [SOURCE_DIR] [OUT_DIR]` makes every web asset from those three files; give OUT_DIR to try new art without touching `assets/`. It needs only ImageMagick 7. It cuts a hard silhouette (it keys flat magenta when there is no alpha, and drops a soft glow or a colored fringe), and it erases a stray hinge on the left leaf's outer edge. It slices the open locket at the central hinge, and it normalizes all three hearts to one height. It also finds the right window's outline (flood-filling the window's backing color, and rejecting a fill whose area shows it leaked into the rim) and the crescent in the sky, crops the cat's face for the app icons, and writes `assets/layout.js`. When new art arrives, the whole swap is to replace the three files in `assets/source/`, run the script, and reload.
 
 - `tools/draw-standins.mjs` draws hand-authored colored-pencil stand-ins with the same names and sizes, for use if the generated art ever has to be set aside.
+
+- `tools/check-webkit.mjs` runs the rest-state checks in WebKit (the engine of iPhone Safari) through the system's WebKitGTK WebDriver; its header says how to run it inside a headless compositor.
 
 - `tools/check-page.mjs` drives the real page in headless Chromium at 390x844, 360x640, 844x390 and 1280x800. It measures the centering on every frame, overflow, the 28 px vertical margins, clearance from the crescent, the hinge, keyboard use, reduced motion, console errors and every request, and it writes screenshots and `report.txt`. To run it:
 
