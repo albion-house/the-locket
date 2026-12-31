@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 396 62" width="396" height="62" role="img" aria-label="the wonderful cat">
+<title>the wonderful cat</title>
+<!-- Written by tools/draw-caption.mjs: hand-authored pencil lettering. -->
+<defs>
+  <filter id="wax" x="-10%" y="-20%" width="120%" height="140%">
+    <feTurbulence type="fractalNoise" baseFrequency="1.9" numOctaves="2" seed="4" result="grain"/>
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.3 1.3" result="tooth"/>
+    <feComposite in="SourceGraphic" in2="tooth" operator="in" result="g"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="9" result="w"/>
+    <feDisplacementMap in="g" in2="w" scale="1.6" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="wax2" x="-10%" y="-20%" width="120%" height="140%">
+    <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="13" result="grain"/>
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.1 1.2" result="tooth"/>
+    <feComposite in="SourceGraphic" in2="tooth" operator="in" result="g"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.07" numOctaves="2" seed="21" result="w"/>
+    <feDisplacementMap in="g" in2="w" scale="2" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <g id="letters"><g transform="translate(8.0 50.4) rotate(1.9 8.5 -12) scale(0.979 1)"><path d="M6 -39 C6 -26 5 -12 6 -4 C7 1 12 1 16 -2"/><path d="M0 -25 C5 -26.5 10 -26.5 15 -25.5"/></g><g transform="translate(27.3 52.7) rotate(0.1 11.0 -12) scale(0.983 1)"><path d="M3 -44 C3 -30 3 -14 3 0"/><path d="M3 -14 C5 -23 10 -27 14.5 -25.5 C18.5 -24 19 -18 19 -10 C19 -5 19 -2 19 0"/></g><g transform="translate(52.6 52.8) rotate(0.2 10.5 -12) scale(1.018 1)"><path d="M2 -12 C8 -11.5 15 -13 17.5 -17 C19 -22.5 14.5 -27 9 -26 C3 -25 0 -18 1 -11 C2 -3 8 1 13 0 C16 -0.5 18 -2 20 -4"/></g><g transform="translate(91.4 51.2) rotate(-0.6 14.5 -12) scale(1.021 1)"><path d="M1 -25 C2 -16 4 -6 7 0 C9 -7 11 -14 13.5 -19 C15.5 -13 17.5 -6 20 0 C23 -8 25 -17 27 -26"/></g><g transform="translate(124.6 50.6) rotate(0.8 11.5 -12) scale(0.997 1)"><path d="M11.5 -26 C5 -26 1 -19.5 1 -12.5 C1 -4.5 6 0.5 11.5 0 C17.5 -0.5 21.5 -6 21.5 -13 C21.5 -20 17.5 -26 11 -26.3"/></g><g transform="translate(151.6 53.0) rotate(-1.7 11.0 -12) scale(1.001 1)"><path d="M3 -25 C3 -16 3 -8 3 0"/><path d="M3 -15 C5 -23 10 -27 14.5 -25.5 C18.5 -24 19 -17 19 -10 C19 -5 19 -2 19 0"/></g><g transform="translate(177.6 52.6) rotate(0.6 11.5 -12) scale(1.008 1)"><path d="M19 -20 C16 -26 8 -27 4 -21 C0 -15 1 -5 6 -1 C11 2 17 -2 19 -8"/><path d="M19.5 -44 C19.5 -30 19 -13 20 0"/></g><g transform="translate(204.8 53.3) rotate(-0.6 10.5 -12) scale(0.984 1)"><path d="M2 -12 C8 -11.5 15 -13 17.5 -17 C19 -22.5 14.5 -27 9 -26 C3 -25 0 -18 1 -11 C2 -3 8 1 13 0 C16 -0.5 18 -2 20 -4"/></g><g transform="translate(229.4 51.5) rotate(-1.5 8.0 -12) scale(0.980 1)"><path d="M3 -25 C3 -16 3 -8 3 0"/><path d="M3 -14 C5 -22 9 -26 15 -25"/></g><g transform="translate(248.1 51.3) rotate(1.9 7.5 -12) scale(1.006 1)"><path d="M15 -40 C12 -45 6 -44.5 6 -36 C6 -24 6 -11 6 0"/><path d="M0 -25 C5 -26 10 -26 14 -25"/></g><g transform="translate(266.9 53.2) rotate(-1.9 11.0 -12) scale(0.977 1)"><path d="M2.5 -25 C2.5 -17 2.5 -9 4 -4.5 C7 2 15 1 18.5 -6"/><path d="M18.5 -25.5 C18.5 -16 18.5 -7 19.5 0"/></g><g transform="translate(291.7 52.0) rotate(-0.3 6.5 -12) scale(0.969 1)"><path d="M5 -44 C5 -30 4 -13 5.5 -4 C6.5 1 10 1 12 -1"/></g><g transform="translate(320.0 51.6) rotate(-0.7 10.0 -12) scale(1.016 1)"><path d="M19 -20.5 C16 -26 8 -27 4 -21 C0 -15 1 -5 6 -1 C10 2 16 0 19 -4"/></g><g transform="translate(344.3 52.0) rotate(-1.5 11.5 -12) scale(0.991 1)"><path d="M19 -20 C16 -26 8 -27 4 -21 C0 -15 1 -5 6 -1 C11 2 17 -2 19 -8"/><path d="M19.5 -25.5 C19.5 -16 19 -8 20.5 0"/></g><g transform="translate(369.9 51.6) rotate(-0.3 8.5 -12) scale(0.983 1)"><path d="M6 -39 C6 -26 5 -12 6 -4 C7 1 12 1 16 -2"/><path d="M0 -25 C5 -26.5 10 -26.5 15 -25.5"/></g></g>
+</defs>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <use href="#letters" stroke="#5c2a3c" stroke-width="6.2" opacity="0.85" transform="translate(0.7 0.9)" filter="url(#wax2)"/>
+  <use href="#letters" stroke="#b9671c" stroke-width="4.6" opacity="0.9" filter="url(#wax)"/>
+  <use href="#letters" stroke="#ffde78" stroke-width="3.6" filter="url(#wax2)"/>
+  <use href="#letters" stroke="#fff4c8" stroke-width="1.4" opacity="0.8" transform="translate(-0.4 -0.5)" filter="url(#wax)"/>
+</g>
+</svg>
