@@ -92,6 +92,10 @@ poly="$(magick "$work/la.png" -crop "${band}x${oh}+0+0" +repage -depth 8 txt:- |
     db = n*(stx*s4 - st2x*s3) - sx*(s1*s4 - s3*s2) + s2*(s1*st2x - stx*s2)
     dc = n*(s2*st2x - s3*stx) - s1*(s1*st2x - stx*s2) + sx*(s1*s3 - s2*s2)
     a = da / d; b = db / d; c = dc / d
+    # Erase only when the run sticks out past the fitted edge: a heart with
+    # no stray hinge has nothing outside its own curve.
+    for (y = y0; y <= y1; y++) if (y in L) { t = y - yc; o = (a + b*t + c*t*t) - L[y]; if (o > dev) dev = o }
+    if (dev < 4) { print "  left leaf: no stray hinge (largest bump " sprintf("%.1f", dev) " px)" > "/dev/stderr"; exit }
     printf "0,%d", y0
     for (y = y0; y <= y1; y += 4) { t = y - yc; printf " %.1f,%d", a + b*t + c*t*t - 0.5, y }
     printf " %.1f,%d 0,%d\n", a + b*(y1-yc) + c*(y1-yc)^2 - 0.5, y1, y1
